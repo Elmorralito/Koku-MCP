@@ -142,6 +142,7 @@ _SERVICE_EDGES = {
     "ingest": set(),
     "pointer": set(),
     "scheduler": {"ingest"},
+    "orchestration": set(),
 }
 _INFRASTRUCTURE = {"runtime", "handles", "base", "events", "encoders", "policy", "signals"}
 

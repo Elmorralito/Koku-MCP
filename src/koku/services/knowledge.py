@@ -29,6 +29,9 @@ from koku.graph.build import link_statements
 from koku.memory import candidates as teaching
 from koku.memory import teach
 from koku.memory.store import MemoryStore, now_utc
+from koku.memory.teaching_v2 import QuickLearnEntry, build_quick_learn_entry
+
+__all__ = ["KnowledgeService", "QuickLearnEntry", "build_quick_learn_entry"]
 from koku.mining.quotes import quote_occurs
 from koku.model.enums import EdgeType, StatementStatus, StatementType
 from koku.model.records import Edge

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from koku import brand
-from koku.memory.teaching_v2 import QuickLearnEntry, build_quick_learn_entry
+from koku.services.knowledge import QuickLearnEntry, build_quick_learn_entry
 
 UI_DIST_DIR = Path(__file__).resolve().parent.parent / "ui_dist"
 
