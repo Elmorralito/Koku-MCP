@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -33,9 +34,21 @@ class ControlPlaneServer(ThreadingHTTPServer):
 
     def __init__(self, port: int = 0) -> None:
         self.launch_key = secrets.token_urlsafe(24)
+        self._launch_lock = threading.Lock()
+        self._launch_consumed = False
         self.session_token = secrets.token_urlsafe(32)
         self.learned_entries: list[QuickLearnEntry] = []
         super().__init__(("127.0.0.1", port), _ControlPlaneHandler)
+
+    def consume_launch_key(self, candidate: str) -> bool:
+        """Verify and consume the single-use launch key (returns True once)."""
+        if not candidate:
+            return False
+        with self._launch_lock:
+            if self._launch_consumed or not hmac.compare_digest(candidate, self.launch_key):
+                return False
+            self._launch_consumed = True
+            return True
 
     @property
     def port(self) -> int:
@@ -123,8 +136,15 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._guard_request():
             return
-        length = int(self.headers.get("Content-Length") or "0")
-        raw = self.rfile.read(min(length, 65536))
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        if length < 0 or length > 65536:
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        raw = self.rfile.read(length)
         try:
             body = json.loads(raw.decode("utf-8") or "{}")
         except ValueError:
@@ -134,7 +154,7 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/session":
             key = str(body.get("launch_key", ""))
-            if not key or not hmac.compare_digest(key, self.server.launch_key):
+            if not self.server.consume_launch_key(key):
                 self._send_json(404, {"error": "invalid_launch_key"})
             else:
                 self._send_json(200, {"session_token": self.server.session_token})

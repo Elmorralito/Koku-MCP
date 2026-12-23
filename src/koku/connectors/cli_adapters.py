@@ -27,6 +27,13 @@ def _default_run(argv: Sequence[str], cwd: Path) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def _validate_target(target: str) -> str:
+    clean = target.strip()
+    if not clean or clean.startswith("-"):
+        raise CliAdapterError(f"invalid repository target: {target!r}")
+    return clean
+
+
 def fetch_github_issues(
     repo: str,
     *,
@@ -35,12 +42,13 @@ def fetch_github_issues(
     run: Runner = _default_run,
 ) -> list[ExternalSnapshot]:
     """Fetch open GitHub issues via ``gh issue list --json`` (read-only)."""
+    clean_repo = _validate_target(repo)
     argv = [
         "gh",
         "issue",
         "list",
         "--repo",
-        repo,
+        clean_repo,
         "--limit",
         str(max(1, min(limit, 100))),
         "--json",
@@ -50,10 +58,12 @@ def fetch_github_issues(
     if code != 0:
         raise CliAdapterError(f"gh issue list failed: {err.strip()}")
     rows = json.loads(out or "[]")
+    if not isinstance(rows, list):
+        raise CliAdapterError("gh issue list returned non-list JSON")
     return [
         ExternalSnapshot(
             external_uid=f"gh_node:{item['id']}",
-            display_uri=f"github://{repo}#{item['number']}",
+            display_uri=f"github://{clean_repo}#{item['number']}",
             provider="github",
             kind="issue",
             title=str(item.get("title", "")),
@@ -73,12 +83,13 @@ def fetch_gitlab_issues(
     run: Runner = _default_run,
 ) -> list[ExternalSnapshot]:
     """Fetch open GitLab issues via ``glab issue list --output json`` (read-only)."""
+    clean_project = _validate_target(project)
     argv = [
         "glab",
         "issue",
         "list",
         "--repo",
-        project,
+        clean_project,
         "--per-page",
         str(max(1, min(limit, 100))),
         "--output",
@@ -88,10 +99,12 @@ def fetch_gitlab_issues(
     if code != 0:
         raise CliAdapterError(f"glab issue list failed: {err.strip()}")
     rows = json.loads(out or "[]")
+    if not isinstance(rows, list):
+        raise CliAdapterError("glab issue list returned non-list JSON")
     return [
         ExternalSnapshot(
             external_uid=f"gl_id:{item['id']}",
-            display_uri=f"gitlab://{project}#{item['iid']}",
+            display_uri=f"gitlab://{clean_project}#{item['iid']}",
             provider="gitlab",
             kind="issue",
             title=str(item.get("title", "")),

@@ -9,6 +9,15 @@
     metrics: { tokens_delivered: 0, dedup_saved: 0, cutoff_saved: 0, est_source_avoided: 0 },
   };
 
+  const escapeHtml = (value) =>
+    String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[ch]));
+
   async function initSession() {
     const hash = window.location.hash || "";
     const match = /t=([^&]+)/.exec(hash);
@@ -99,7 +108,7 @@
           </div>
           <div class="card">
             <h2>Pending Inbox (${state.inbox.length})</h2>
-            <div class="muted">${state.inbox.length ? state.inbox.map((i) => i.title || i.id).join("<br/>") : "All caught up."}</div>
+            <div class="muted">${state.inbox.length ? state.inbox.map((i) => escapeHtml(i.title || i.id)).join("<br/>") : "All caught up."}</div>
           </div>
         </div>`;
       const btn = document.getElementById("learn-submit");
@@ -127,7 +136,7 @@
     }
     app.innerHTML = `
       <div class="grid">
-        <div class="card"><h2>Projects (${state.projects.length})</h2><p class="muted">${state.projects.length ? state.projects.map((p) => p.name).join(", ") : "Open a project vault to view stages and ready steps."}</p></div>
+        <div class="card"><h2>Projects (${state.projects.length})</h2><p class="muted">${state.projects.length ? state.projects.map((p) => escapeHtml(p.name)).join(", ") : "Open a project vault to view stages and ready steps."}</p></div>
         <div class="card"><h2>Hive Mind Ready</h2><p class="muted">Zero-duplication 3-tier recall active.</p></div>
       </div>`;
   }

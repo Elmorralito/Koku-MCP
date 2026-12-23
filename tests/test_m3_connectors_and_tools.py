@@ -5,7 +5,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from koku.connectors.cli_adapters import fetch_github_issues, fetch_gitlab_issues
+import pytest
+
+from koku.connectors.cli_adapters import CliAdapterError, fetch_github_issues, fetch_gitlab_issues
 from koku.connectors.sync import ExternalSnapshot, sync_external_items
 from koku.contracts.tools_v2 import (
     PROMPT_TAX_CAP_TOKENS,
@@ -118,6 +120,9 @@ def test_tier3_cli_adapters_parse_gh_and_glab_json(tmp_path: Path) -> None:
     assert len(gl_items) == 1
     assert gl_items[0].external_uid == "gl_id:99"
     assert gl_items[0].display_uri == "gitlab://group/proj#12"
+
+    with pytest.raises(CliAdapterError, match="invalid repository target"):
+        fetch_github_issues("--all", cwd=tmp_path, run=fake_run)
 
 
 def test_consolidated_tools_v2_within_prompt_tax_budget() -> None:

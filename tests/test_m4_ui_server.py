@@ -82,10 +82,11 @@ def test_ui_server_enforces_host_origin_cors_and_session_learn(
     assert _req(server, "/api/projects", headers={"Origin": "http://evil.example"})[0] == 404
     assert _req(server, "/api/projects", method="OPTIONS")[0] == 403
 
-    # Exchange launch_key for session_token
+    # Exchange launch_key for session_token (single-use: second exchange must fail 404)
     status, tok_body, _ = _req(server, "/api/session", body={"launch_key": server.launch_key})
     assert status == 200
     token = str(tok_body["session_token"])
+    assert _req(server, "/api/session", body={"launch_key": server.launch_key})[0] == 404
 
     assert _req(server, "/api/projects", token=token)[0] == 200
     assert _req(server, "/api/metrics/tokens", token=token)[0] == 200
