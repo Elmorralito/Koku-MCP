@@ -1,0 +1,282 @@
+<svg width="1080" height="680" viewBox="0 0 1080 680" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Koku Full System Architecture">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1080" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111116"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </linearGradient>
+    <radialGradient id="core-glow" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#7c3aed" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0b0b0e" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .label-layer { font: 600 11px Inter, system-ui, -apple-system, sans-serif; fill: #9c8368; letter-spacing: 0.08em; }
+      .title { font: 700 20px Inter, system-ui, -apple-system, sans-serif; fill: #f5f2eb; letter-spacing: -0.02em; }
+      .subtitle { font: 400 12px Inter, system-ui, -apple-system, sans-serif; fill: #9ca3af; }
+      .node-title { font: 600 12px Inter, system-ui, -apple-system, sans-serif; fill: #f5f2eb; }
+      .node-sub { font: 400 10px ui-monospace, SFMono-Regular, monospace; fill: #9ca3af; }
+      .legend { font: 500 10px Inter, system-ui, -apple-system, sans-serif; fill: #d4d4d8; }
+      .flow-amber {
+        stroke: #f59e0b;
+        stroke-width: 1.8;
+        stroke-dasharray: 6 6;
+        animation: flow 1.8s linear infinite;
+      }
+      .flow-violet {
+        stroke: #8b5cf6;
+        stroke-width: 1.6;
+        stroke-dasharray: 5 7;
+        animation: flow 2.4s linear infinite;
+      }
+      .flow-emerald {
+        stroke: #10b981;
+        stroke-width: 1.6;
+        stroke-dasharray: 5 6;
+        animation: flow 2.1s linear infinite;
+      }
+      .pulse-dot {
+        animation: pulse 2.2s ease-in-out infinite;
+      }
+      @keyframes flow {
+        from { stroke-dashoffset: 24; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <!-- Canvas & AC-2 subtle corner brackets -->
+  <rect width="1080" height="680" rx="16" fill="url(#bg)"/>
+  <rect width="1080" height="680" rx="16" fill="url(#core-glow)"/>
+  <rect x="1" y="1" width="1078" height="678" rx="15" stroke="#262730" stroke-width="1.5"/>
+  <path d="M18 46 L18 24 Q18 18 24 18 L46 18" stroke="#9c8368" stroke-width="1.4" opacity="0.6"/>
+  <path d="M1034 18 L1056 18 Q1062 18 1062 24 L1062 46" stroke="#9c8368" stroke-width="1.4" opacity="0.6"/>
+  <path d="M1062 634 L1062 656 Q1062 662 1056 662 L1034 662" stroke="#9c8368" stroke-width="1.4" opacity="0.6"/>
+  <path d="M46 662 L24 662 Q18 662 18 656 L18 634" stroke="#9c8368" stroke-width="1.4" opacity="0.6"/>
+
+  <!-- Header -->
+  <g transform="translate(36,24) scale(0.34)">
+    <rect x="4" y="4" width="112" height="112" rx="28" fill="#14151a" stroke="#9c8368" stroke-width="3"/>
+    <polygon points="29,26 45,26 37,35 29,26" fill="#94a3b8"/>
+    <polygon points="29,26 37,35 37,85 29,94" fill="#475569"/>
+    <polygon points="45,26 45,46 37,60 37,35" fill="#272a32"/>
+    <polygon points="45,74 45,94 37,85 37,60" fill="#181a20"/>
+    <polygon points="29,94 45,94 37,85" fill="#0f1116"/>
+    <polygon points="73,26 91,26 69,41 61,39" fill="#64748b"/>
+    <polygon points="91,26 72,51 69,41" fill="#334155"/>
+    <polygon points="60,74 72,69 91,94 69,79" fill="#4b5563"/>
+    <polygon points="72,69 91,94 73,94 69,79" fill="#272b35"/>
+    <polygon points="57,41 41,60 57,60" fill="#fde047"/>
+    <polygon points="57,41 73,60 57,60" fill="#f59e0b"/>
+    <polygon points="57,79 73,60 57,60" fill="#e879f9"/>
+    <polygon points="57,79 41,60 57,60" fill="#7c3aed"/>
+  </g>
+  <text x="90" y="44" class="title">Koku System Architecture</text>
+  <text x="90" y="61" class="subtitle">Carved in local obsidian. Shared across every agent. · Single-writer local daemon · 3-tier encrypted DuckDB</text>
+
+  <!-- Status Legend -->
+  <circle cx="745" cy="46" r="4.5" fill="#10b981"/>
+  <text x="756" y="50" class="legend">Built (M0–M1)</text>
+  <circle cx="848" cy="46" r="4.5" fill="#f59e0b"/>
+  <text x="859" y="50" class="legend">Planned (M2)</text>
+  <circle cx="945" cy="46" r="4.5" fill="#8b5cf6"/>
+  <text x="956" y="50" class="legend">Planned (M3–M4)</text>
+
+  <!-- Layer 1: AI Agent Hosts -->
+  <text x="42" y="96" class="label-layer">1 · AI AGENT HOSTS (HIVE MIND CLIENTS)</text>
+  <g transform="translate(36,104)">
+    <rect x="0" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="16" cy="18" r="3.5" fill="#10b981" class="pulse-dot"/>
+    <text x="27" y="22" class="node-title">Claude Code</text>
+    <text x="16" y="40" class="node-sub">stdio · JSONL · hooks</text>
+
+    <rect x="204" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="220" cy="18" r="3.5" fill="#10b981" class="pulse-dot"/>
+    <text x="231" y="22" class="node-title">Cursor IDE / CLI</text>
+    <text x="220" y="40" class="node-sub">stdio · state.vscdb</text>
+
+    <rect x="408" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="424" cy="18" r="3.5" fill="#f59e0b"/>
+    <text x="435" y="22" class="node-title">Gemini CLI</text>
+    <text x="424" y="40" class="node-sub">stdio / HTTP · JSONL</text>
+
+    <rect x="612" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="628" cy="18" r="3.5" fill="#f59e0b"/>
+    <text x="639" y="22" class="node-title">Antigravity</text>
+    <text x="628" y="40" class="node-sub">HTTP · transcript.jsonl</text>
+
+    <rect x="816" y="0" width="192" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="832" cy="18" r="3.5" fill="#f59e0b"/>
+    <text x="843" y="22" class="node-title">GitHub Copilot</text>
+    <text x="832" y="40" class="node-sub">stdio · events.jsonl</text>
+  </g>
+
+  <!-- Animated connectors L1 -> L2 -->
+  <line x1="131" y1="158" x2="245" y2="196" class="flow-emerald"/>
+  <line x1="335" y1="158" x2="310" y2="196" class="flow-emerald"/>
+  <line x1="539" y1="158" x2="539" y2="196" class="flow-amber"/>
+  <line x1="743" y1="158" x2="590" y2="196" class="flow-amber"/>
+  <line x1="948" y1="158" x2="640" y2="196" class="flow-amber"/>
+
+  <!-- Layer 2: Transports & Control Plane UI -->
+  <text x="42" y="188" class="label-layer">2 · TRANSPORTS, CLI &amp; LOCAL CONTROL PLANE UI (koku.sock · 127.0.0.1 ipc.json)</text>
+  <g transform="translate(36,196)">
+    <rect x="0" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="16" cy="18" r="3.5" fill="#10b981"/>
+    <text x="27" y="22" class="node-title">npx Launcher</text>
+    <text x="16" y="40" class="node-sub">Win · macOS · Linux</text>
+
+    <rect x="204" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="220" cy="18" r="3.5" fill="#10b981" class="pulse-dot"/>
+    <text x="231" y="22" class="node-title">koku-shim (stdio)</text>
+    <text x="220" y="40" class="node-sub">zero ML imports</text>
+
+    <rect x="408" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="424" cy="18" r="3.5" fill="#f59e0b"/>
+    <text x="435" y="22" class="node-title">Streamable HTTP</text>
+    <text x="424" y="40" class="node-sub">127.0.0.1 · X-Koku-Token</text>
+
+    <rect x="612" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="628" cy="18" r="3.5" fill="#10b981"/>
+    <text x="639" y="22" class="node-title">koku CLI &amp; Service</text>
+    <text x="628" y="40" class="node-sub">launchd/systemd/schtasks</text>
+
+    <rect x="816" y="0" width="192" height="54" rx="10" fill="#14151a" stroke="#8b5cf6" stroke-opacity="0.6"/>
+    <circle cx="832" cy="18" r="3.5" fill="#8b5cf6"/>
+    <text x="843" y="22" class="node-title">Control Plane UI</text>
+    <text x="832" y="40" class="node-sub">Preact · Signals · Canvas</text>
+  </g>
+
+  <!-- Animated connectors L2 -> L3 -->
+  <line x1="335" y1="250" x2="335" y2="288" class="flow-emerald"/>
+  <line x1="539" y1="250" x2="539" y2="288" class="flow-amber"/>
+  <line x1="743" y1="250" x2="700" y2="288" class="flow-emerald"/>
+  <line x1="948" y1="250" x2="860" y2="288" class="flow-violet"/>
+
+  <!-- Layer 3: Security & Governance Membrane -->
+  <text x="42" y="280" class="label-layer">3 · SECURITY &amp; GOVERNANCE MEMBRANE (SINGLE ENFORCEMENT POINT)</text>
+  <rect x="36" y="288" width="1008" height="58" rx="12" fill="#17151b" stroke="#9c8368" stroke-width="1.4" stroke-opacity="0.85"/>
+  <g transform="translate(52,296)">
+    <rect x="0" y="0" width="230" height="42" rx="8" fill="#14151a" stroke="#262730"/>
+    <circle cx="14" cy="15" r="3.2" fill="#f59e0b"/>
+    <text x="24" y="19" class="node-title">AuthzGrant &amp; Approvals</text>
+    <text x="14" y="33" class="node-sub">Interactive · R2-04 guard</text>
+
+    <rect x="248" y="0" width="230" height="42" rx="8" fill="#14151a" stroke="#262730"/>
+    <circle cx="262" cy="15" r="3.2" fill="#10b981"/>
+    <text x="272" y="19" class="node-title">PolicyGate &amp; Locality</text>
+    <text x="262" y="33" class="node-sub">Sensitivity × Locality</text>
+
+    <rect x="496" y="0" width="230" height="42" rx="8" fill="#14151a" stroke="#262730"/>
+    <circle cx="510" cy="15" r="3.2" fill="#10b981"/>
+    <text x="520" y="19" class="node-title">Redactor</text>
+    <text x="510" y="33" class="node-sub">Pre-storage &amp; egress scrub</text>
+
+    <rect x="744" y="0" width="232" height="42" rx="8" fill="#14151a" stroke="#262730"/>
+    <circle cx="758" cy="15" r="3.2" fill="#f59e0b"/>
+    <text x="768" y="19" class="node-title">ProviderMembrane (M2)</text>
+    <text x="758" y="33" class="node-sub">Contracts + entry_points</text>
+  </g>
+
+  <!-- Animated connectors L3 -> L4 -->
+  <line x1="200" y1="346" x2="200" y2="386" class="flow-amber"/>
+  <line x1="420" y1="346" x2="365" y2="386" class="flow-emerald"/>
+  <line x1="650" y1="346" x2="640" y2="386" class="flow-violet"/>
+  <line x1="880" y1="346" x2="880" y2="386" class="flow-violet"/>
+
+  <!-- Layer 4: Core Engine Services -->
+  <text x="42" y="378" class="label-layer">4 · CORE ENGINE SERVICES (PER-VAULT RLock · CPU WORK OUTSIDE LOCK)</text>
+  <g transform="translate(36,386)">
+    <rect x="0" y="0" width="190" height="58" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="16" cy="18" r="3.5" fill="#10b981" class="pulse-dot"/>
+    <text x="27" y="22" class="node-title">Runtime &amp; EventBus</text>
+    <text x="16" y="40" class="node-sub">vault_lock(id) · SSE</text>
+
+    <rect x="204" y="0" width="190" height="58" rx="10" fill="#14151a" stroke="#f59e0b" stroke-opacity="0.7"/>
+    <circle cx="220" cy="18" r="3.5" fill="#10b981" class="pulse-dot"/>
+    <text x="231" y="22" class="node-title">Federated Recall</text>
+    <text x="220" y="40" class="node-sub">RRF · L0 350 tok · dedup</text>
+
+    <rect x="408" y="0" width="190" height="58" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="424" cy="18" r="3.5" fill="#8b5cf6"/>
+    <text x="435" y="22" class="node-title">OrchestrationService</text>
+    <text x="424" y="40" class="node-sub">DAG · leases · handoffs</text>
+
+    <rect x="612" y="0" width="190" height="58" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="628" cy="18" r="3.5" fill="#10b981"/>
+    <text x="639" y="22" class="node-title">Ingest &amp; Sources</text>
+    <text x="628" y="40" class="node-sub">RO incremental · cards</text>
+
+    <rect x="816" y="0" width="192" height="58" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="832" cy="18" r="3.5" fill="#8b5cf6"/>
+    <text x="843" y="22" class="node-title">Teaching Loop v2</text>
+    <text x="832" y="40" class="node-sub">ROI boost · move promote</text>
+  </g>
+
+  <!-- Animated connectors L4 -> L5 -->
+  <line x1="335" y1="444" x2="210" y2="482" class="flow-emerald"/>
+  <line x1="540" y1="444" x2="540" y2="482" class="flow-amber"/>
+  <line x1="743" y1="444" x2="860" y2="482" class="flow-violet"/>
+
+  <!-- Layer 5: Providers & Connectors -->
+  <text x="42" y="474" class="label-layer">5 · PLUGGABLE PROVIDERS &amp; 3-TIER EXTERNAL CONNECTORS</text>
+  <g transform="translate(36,482)">
+    <rect x="0" y="0" width="322" height="52" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="16" cy="18" r="3.5" fill="#10b981"/>
+    <text x="27" y="22" class="node-title">FastEmbed &amp; FlashRank ONNX</text>
+    <text x="16" y="39" class="node-sub">CPU bi-encoder + reranker · hash-768 fallback</text>
+
+    <rect x="342" y="0" width="322" height="52" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="358" cy="18" r="3.5" fill="#f59e0b"/>
+    <text x="369" y="22" class="node-title">Synthesis Providers (Off Read Path)</text>
+    <text x="358" y="39" class="node-sub">claude · cursor-agent · copilot · plugins (M2)</text>
+
+    <rect x="684" y="0" width="324" height="52" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="700" cy="18" r="3.5" fill="#8b5cf6"/>
+    <text x="711" y="22" class="node-title">3-Tier Connectors (GitHub · Jira · Slack)</text>
+    <text x="700" y="39" class="node-sub">MCP bridge · host snapshot sync · gh/glab CLI</text>
+  </g>
+
+  <!-- Animated connectors L5 -> L6 -->
+  <line x1="195" y1="534" x2="140" y2="572" class="flow-emerald"/>
+  <line x1="335" y1="534" x2="335" y2="572" class="flow-amber"/>
+  <line x1="540" y1="534" x2="540" y2="572" class="flow-violet"/>
+  <line x1="743" y1="534" x2="743" y2="572" class="flow-violet"/>
+
+  <!-- Layer 6: Encrypted 3-Tier DuckDB Storage -->
+  <text x="42" y="564" class="label-layer">6 · ENCRYPTED 3-TIER FEDERATED DUCKDB VAULTS (PYTHON-SIDE FAN-OUT · ZERO CROSS-ATTACH)</text>
+  <g transform="translate(36,572)">
+    <rect x="0" y="0" width="190" height="60" rx="10" fill="#14151a" stroke="#9c8368" stroke-opacity="0.7"/>
+    <circle cx="16" cy="18" r="3.5" fill="#10b981"/>
+    <text x="27" y="22" class="node-title">registry.duckdb</text>
+    <text x="16" y="40" class="node-sub">keys · grants · ROI</text>
+    <text x="16" y="52" class="node-sub">7 control tables</text>
+
+    <rect x="204" y="0" width="190" height="60" rx="10" fill="#14151a" stroke="#8b5cf6" stroke-opacity="0.7"/>
+    <circle cx="220" cy="18" r="3.5" fill="#10b981"/>
+    <text x="231" y="22" class="node-title">brain.duckdb</text>
+    <text x="220" y="40" class="node-sub">Tier 1 · Global Brain</text>
+    <text x="220" y="52" class="node-sub">Schema v6 · cards</text>
+
+    <rect x="408" y="0" width="190" height="60" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="424" cy="18" r="3.5" fill="#10b981"/>
+    <text x="435" y="22" class="node-title">workspaces/*.duckdb</text>
+    <text x="424" y="40" class="node-sub">Tier 2 · Optional</text>
+    <text x="424" y="52" class="node-sub">Shared repo rules</text>
+
+    <rect x="612" y="0" width="190" height="60" rx="10" fill="#14151a" stroke="#f59e0b" stroke-opacity="0.7"/>
+    <circle cx="628" cy="18" r="3.5" fill="#10b981"/>
+    <text x="639" y="22" class="node-title">projects/*.duckdb</text>
+    <text x="628" y="40" class="node-sub">Tier 3 · Isolated</text>
+    <text x="628" y="52" class="node-sub">8 orch_* DAG tables</text>
+
+    <rect x="816" y="0" width="192" height="60" rx="10" fill="#14151a" stroke="#262730"/>
+    <circle cx="832" cy="18" r="3.5" fill="#10b981"/>
+    <text x="843" y="22" class="node-title">OS Keychain &amp; ACLs</text>
+    <text x="832" y="40" class="node-sub">AES-256-GCM · X25519</text>
+    <text x="832" y="52" class="node-sub">keyring("koku")</text>
+  </g>
+</svg>

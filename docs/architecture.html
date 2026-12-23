@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koku — Full System Architecture</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6 m-0">
+  <div class="max-w-7xl mx-auto space-y-5">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- AC-2 simplified inline mark -->
+        <svg width="36" height="36" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0">
+          <rect x="4" y="4" width="112" height="112" rx="28" fill="#14151a" stroke="#9c8368" stroke-width="2.5"/>
+          <polygon points="29,26 45,26 37,35 29,26" fill="#94a3b8"/>
+          <polygon points="29,26 37,35 37,85 29,94" fill="#475569"/>
+          <polygon points="45,26 45,46 37,60 37,35" fill="#272a32"/>
+          <polygon points="45,74 45,94 37,85 37,60" fill="#181a20"/>
+          <polygon points="29,94 45,94 37,85" fill="#0f1116"/>
+          <polygon points="73,26 91,26 69,41 61,39" fill="#64748b"/>
+          <polygon points="91,26 72,51 69,41" fill="#334155"/>
+          <polygon points="60,74 72,69 91,94 69,79" fill="#4b5563"/>
+          <polygon points="72,69 91,94 73,94 69,79" fill="#272b35"/>
+          <polygon points="57,41 41,60 57,60" fill="#fde047"/>
+          <polygon points="57,41 73,60 57,60" fill="#f59e0b"/>
+          <polygon points="57,79 73,60 57,60" fill="#e879f9"/>
+          <polygon points="57,79 41,60 57,60" fill="#7c3aed"/>
+        </svg>
+        <div class="min-w-0">
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)] m-0">Koku (`koku-mcp`) — Full System Architecture</h1>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">Carved in local obsidian. Shared across every agent. Click any component to inspect its role &amp; status.</p>
+        </div>
+      </div>
+      <!-- Status legend -->
+      <div class="flex flex-wrap items-center gap-3 text-xs shrink-0">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Built (M0–M1)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Planned (M2)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>Planned (M3–M4)</span>
+      </div>
+    </header>
+
+    <!-- Flow filter tabs -->
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs text-[var(--muted-foreground)] mr-1">Trace flow:</span>
+      <button data-flow="all" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors">All Components</button>
+      <button data-flow="recall" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition-colors">1. Token-Economy Recall</button>
+      <button data-flow="authz" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition-colors">2. Hive Mind &amp; AuthZ</button>
+      <button data-flow="orch" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition-colors">3. Project Orchestration</button>
+      <button data-flow="ingest" class="flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition-colors">4. Session Ingest &amp; Teach</button>
+    </div>
+
+    <!-- Main 2-column layout: Layered Architecture + Inspector -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Architecture Layers (8 cols) -->
+      <div class="lg:col-span-8 space-y-3" id="arch-stack"></div>
+
+      <!-- Component Inspector (4 cols) -->
+      <aside class="lg:col-span-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3 lg:sticky lg:top-4" id="inspector">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Component Inspector</span>
+          <span id="insp-badge" class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400">Built M0–M1</span>
+        </div>
+        <div>
+          <h2 id="insp-title" class="text-base font-bold text-[var(--foreground)] m-0">Select any node</h2>
+          <p id="insp-path" class="text-xs font-mono text-[var(--muted-foreground)] mt-1 m-0"></p>
+        </div>
+        <p id="insp-desc" class="text-sm text-[var(--foreground)] leading-relaxed m-0"></p>
+        <div class="pt-2 border-t border-[var(--border)]">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1.5">Key Responsibilities</div>
+          <ul id="insp-bullets" class="text-xs text-[var(--foreground)] space-y-1 pl-4 list-disc m-0"></ul>
+        </div>
+        <div class="pt-2 border-t border-[var(--border)]">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1.5">Connects To</div>
+          <div id="insp-links" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Flow Sequence Summary -->
+    <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <h3 class="text-sm font-semibold text-[var(--foreground)] m-0 mb-3">How Data &amp; Security Cross Boundaries</h3>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">Single-Writer Daemon</div>
+          <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Only the Koku daemon opens DuckDB vault files. POSIX uses <code>koku.sock</code> (0600); Windows uses authenticated <code>127.0.0.1</code> loopback (<code>ipc.json</code>).</p>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">Zero Cross-Attach Locks</div>
+          <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Python-side federated fan-out reads <code>project</code>, <code>workspace</code>, and <code>brain</code> independently under per-vault <code>RLock</code>s, then fuses with RRF + overrides in memory.</p>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">Token-Economy First</div>
+          <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">L0 default <code>budget=350</code> tok, adaptive reranker cutoff (<code>&lt;0.35</code> or <code>&gt;50%</code> drop), universal session dedup (<code>already_in_context[]</code>), and counts-only ROI ledger.</p>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">Strict Local Privacy</div>
+          <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Per-project AES-256-GCM <code>data_key</code>s in encrypted <code>registry.duckdb</code>; keys live in OS Keychain / Credential Manager. Redaction runs before storage and before any remote call.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STATUS_STYLES = {
+      built: { dot: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-500', label: 'Built (M0–M1)' },
+      m2: { dot: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-500', label: 'Planned (M2)' },
+      m34: { dot: 'bg-violet-500', badge: 'bg-violet-500/15 text-violet-500', label: 'Planned (M3–M4)' },
+    };
+
+    const LAYERS = [
+      {
+        id: 'L1',
+        title: '1 · AI Agent Hosts (Multi-Agent Hive Mind Clients)',
+        arrow: '↓ stdio JSON-RPC · Streamable HTTP (127.0.0.1) · Session hooks',
+        nodes: [
+          {
+            id: 'claude',
+            name: 'Claude Code',
+            tag: 'stdio + hooks',
+            status: 'built',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: '~/.claude/projects/ · .claude/settings.local.json',
+            desc: 'Primary coding agent connected via koku-shim stdio MCP with pre-tool ADR-066 guardrail hook and JSONL session ingestion.',
+            bullets: ['Reads/writes shared Second Brain & project DAG', 'Session JSONL transcripts ingested read-only', 'Pre-warmed context hooks (<=250 tok)'],
+            links: ['shim', 'http', 'sources'],
+          },
+          {
+            id: 'cursor',
+            name: 'Cursor IDE / CLI',
+            tag: 'stdio + state.vscdb',
+            status: 'built',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: '.cursor/mcp.json · state.vscdb (mode=ro)',
+            desc: 'IDE and CLI agent sharing the same local daemon, grants, and orchestration leases as Claude Code.',
+            bullets: ['Uses ${workspaceFolder} via KOKU_ROOT', 'SQLite state.vscdb read-only chat ingestion', 'Participates in step handoffs across models'],
+            links: ['shim', 'http', 'sources'],
+          },
+          {
+            id: 'gemini',
+            name: 'Gemini CLI',
+            tag: 'stdio / HTTP',
+            status: 'm2',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: '~/.gemini/tmp/*/chats/session-*.jsonl',
+            desc: 'Connected via M2 5-host × 3-OS sync-hosts installer for unified recall and orchestration participation.',
+            bullets: ['Registered via sync-hosts', 'Session JSONL ingestion (M2)', 'Shares local trust_group grants'],
+            links: ['http', 'sources'],
+          },
+          {
+            id: 'antigravity',
+            name: 'Antigravity',
+            tag: 'stdio / HTTP',
+            status: 'm2',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: '<appDataDir>/brain/*/transcript.jsonl',
+            desc: 'Native Hive Mind peer able to query Koku briefs, claim orchestration steps, and hand off work to other agents.',
+            bullets: ['Transcript ingestion adapter (M2)', 'Reads/updates orch_board & orch_act', 'Interactive UI / artifact workflow synergy'],
+            links: ['http', 'sources'],
+          },
+          {
+            id: 'copilot',
+            name: 'GitHub Copilot',
+            tag: 'stdio / HTTP',
+            status: 'm2',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: '~/.copilot/session-state/*/events.jsonl',
+            desc: 'Fifth supported local host sharing the exact same encrypted brain, context cards, and project leases.',
+            bullets: ['events.jsonl + session.db ingestion (M2)', 'Model guardrail hook preserved', 'Zero duplicated rules across hosts'],
+            links: ['shim', 'http', 'sources'],
+          },
+        ],
+      },
+      {
+        id: 'L2',
+        title: '2 · Transports, CLI & Local Control Plane UI',
+        arrow: '↓ koku.sock (POSIX 0600) · Authenticated 127.0.0.1 loopback ipc.json (Windows)',
+        nodes: [
+          {
+            id: 'launcher',
+            name: 'npx Launcher',
+            tag: 'Win · macOS · Linux',
+            status: 'built',
+            flows: ['authz'],
+            path: 'launcher/koku-mcp.mjs · package.json',
+            desc: 'Cross-platform zero-dep Node installer & wrapper supporting uv tool install, Windows .exe resolution, and direct shim launch.',
+            bullets: ['Supports darwin, linux, and win32', 'No /usr/bin/env -u dependency on Windows', 'Refuses JSONC / preserves dotfiles symlinks'],
+            links: ['shim', 'cli'],
+          },
+          {
+            id: 'shim',
+            name: 'koku-shim (MCP)',
+            tag: 'stdio bridge',
+            status: 'built',
+            flows: ['recall', 'authz', 'orch'],
+            path: 'src/koku/shim/__init__.py',
+            desc: 'Ultra-thin stdio MCP process (zero ML imports, AST-enforced). Forwards JSON-RPC calls to the single-writer engine daemon.',
+            bullets: ['7 consolidated MCP tools target (M3)', 'Strict PYTHONPATH/PYTHONHOME isolation', 'Forwards per-agent token header'],
+            links: ['membrane', 'daemon'],
+          },
+          {
+            id: 'http',
+            name: 'Streamable HTTP',
+            tag: '127.0.0.1',
+            status: 'm2',
+            flows: ['recall', 'authz', 'orch'],
+            path: 'src/koku/engine/ipc.py (M2)',
+            desc: 'Local loopback MCP & IPC transport serving multiple simultaneous agents and Windows clients without pywin32 or Firewall prompts.',
+            bullets: ['Ephemeral port + 256-bit X-Koku-Token', 'Per-agent bearer token identity', 'Single EventBus SSE stream for UI'],
+            links: ['membrane', 'ui'],
+          },
+          {
+            id: 'cli',
+            name: 'koku CLI & Service',
+            tag: 'launchd · systemd · schtasks',
+            status: 'built',
+            flows: ['authz', 'ingest'],
+            path: 'src/koku/cli/ · src/koku/engine/units.py',
+            desc: 'User CLI for setup, doctor, mining, teaching, policy audit, and cross-platform login service management (including Windows Task Scheduler).',
+            bullets: ['macOS launchd (io.papita.koku.engine)', 'Linux systemd --user (koku-engine.service)', 'Windows schtasks pythonw.exe ONLOGON'],
+            links: ['daemon', 'membrane'],
+          },
+          {
+            id: 'ui',
+            name: 'Control Plane UI',
+            tag: 'Preact + Signals + Canvas',
+            status: 'm34',
+            flows: ['authz', 'orch', 'ingest'],
+            path: 'ui/ → src/koku/ui_dist/ (strict CSP)',
+            desc: 'Lightweight (~6–12 KB gz) local dashboard featuring Orchestration Board, Barnes-Hut Graph Explorer, Teaching/Approval Inbox, and Token ROI.',
+            bullets: ['Zero CDN, default-src \'none\' CSP', 'Sub-ms DOM updates via @preact/signals', '60 FPS HTML5 Canvas graph'],
+            links: ['orch_svc', 'teach_svc', 'authz_gate'],
+          },
+        ],
+      },
+      {
+        id: 'L3',
+        title: '3 · Security & Governance Membrane (Single Enforcement Point)',
+        arrow: '↓ Authorized, redacted, budget-bounded calls only',
+        nodes: [
+          {
+            id: 'authz_gate',
+            name: 'AuthzGrant & Approvals',
+            tag: 'Interactive · No AuthN',
+            status: 'm2',
+            flows: ['authz', 'orch'],
+            path: 'registry.duckdb (authz_*)',
+            desc: 'Stage 1 skips authentication and enforces interactive user-approved capability grants shareable across local agents.',
+            bullets: ['authz_agents + authz_grants + pending_approvals', 'R2-04 non-interactive --yes confirmation ban', 'Scope: global_brain | workspace | project | connector'],
+            links: ['registry', 'recall_svc', 'orch_svc'],
+          },
+          {
+            id: 'policy_gate',
+            name: 'PolicyGate & Locality',
+            tag: 'Fail-closed',
+            status: 'built',
+            flows: ['recall', 'authz', 'ingest'],
+            path: 'src/koku/security/policy.py',
+            desc: 'Enforces Sensitivity × Locality rules: confidential, personal, and sealed data never cross remote boundaries.',
+            bullets: ['Counts-only policy audit log', 'Guards ADR-066 today / ADR-073 membrane in M2', 'Per-vault key & boundary enforcement'],
+            links: ['membrane', 'registry'],
+          },
+          {
+            id: 'redactor',
+            name: 'Redactor & Scrubbing',
+            tag: 'Pre-storage',
+            status: 'built',
+            flows: ['ingest', 'orch', 'recall'],
+            path: 'src/koku/redact/redactor.py',
+            desc: 'Strips API keys, bearer tokens, secrets, and PII patterns before data enters DuckDB or leaves toward any external provider.',
+            bullets: ['Single construction point (test-enforced)', 'Protects transcripts & external ticket sync', 'Zero plaintext secrets in connector_registry'],
+            links: ['ingest_svc', 'connectors'],
+          },
+          {
+            id: 'membrane',
+            name: 'ProviderMembrane',
+            tag: 'Contract Envelope',
+            status: 'm2',
+            flows: ['recall', 'authz', 'orch'],
+            path: 'src/koku/contracts/providers.py (M2)',
+            desc: 'Wraps every pluggable model, embedder, reranker, and connector behind unified AuthzGrant + PolicyGate + Redactor + BudgetGuard checks.',
+            bullets: ['PEP 621 entry_points + local YAML manifests', 'Supersedes hardcoded 3-CLI list via ADR-073', 'Zero vendor SDK deps in core wheel'],
+            links: ['providers_l5'],
+          },
+        ],
+      },
+      {
+        id: 'L4',
+        title: '4 · Core Engine Daemon Services (src/koku/services/ & memory/)',
+        arrow: '↓ Per-vault RLock (CPU work outside lock) → Single open DuckDB handles',
+        nodes: [
+          {
+            id: 'daemon',
+            name: 'Runtime & EventBus',
+            tag: 'Per-vault RLock',
+            status: 'built',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: 'src/koku/services/runtime.py · events.py',
+            desc: 'Coordinates single-writer access via per-vault reentrant locks, idle scheduling, dirty tracking, and real-time EventBus notifications.',
+            bullets: ['vault_lock(vault_id) + registry_lock (M1)', 'ONNX/parsing runs outside vault locks', 'Long-poll EventBus feeds live UI'],
+            links: ['registry', 'brain_db', 'prj_db'],
+          },
+          {
+            id: 'recall_svc',
+            name: 'Federated Recall',
+            tag: 'RRF · L0 350 tok',
+            status: 'built',
+            flows: ['recall'],
+            path: 'src/koku/memory/federated.py · services/recall.py',
+            desc: 'Python-side 3-tier fan-out (zero cross-connection ATTACH) fusing keyword + dense ranks with override precedence and session delta dedup.',
+            bullets: ['Precedence: project > workspace > global', 'Adaptive cutoff (ce_prob < 0.35 or >50% drop)', 'SessionLedger returns already_in_context[]'],
+            links: ['onnx', 'brain_db', 'ws_db', 'prj_db', 'registry'],
+          },
+          {
+            id: 'orch_svc',
+            name: 'OrchestrationService',
+            tag: 'DAG · Leases · Handoffs',
+            status: 'm34',
+            flows: ['orch', 'authz'],
+            path: 'src/koku/services/orchestration.py (M3)',
+            desc: 'Manages project stages, work items, step dependency frontiers, TTL leases across agents, and structured handoffs.',
+            bullets: ['orch_board / orch_act MCP contract', 'Immutable external_uid + field-level SoT', 'Cross-agent step claims & conflict avoidance'],
+            links: ['prj_db', 'connectors', 'ui'],
+          },
+          {
+            id: 'ingest_svc',
+            name: 'Ingest & Sources',
+            tag: 'Incremental · RO',
+            status: 'built',
+            flows: ['ingest'],
+            path: 'src/koku/sources/ · services/ingest.py',
+            desc: 'Incrementally reads local agent session histories and repo docs, redacts before storage, extracts episodes, and refreshes embeddings.',
+            bullets: ['Claude Code & Cursor built; Gemini/AG/Copilot M2', 'Yields cleanly between files for push hooks', 'Populates mem_context_cards & pointers'],
+            links: ['redactor', 'brain_db', 'prj_db'],
+          },
+          {
+            id: 'teach_svc',
+            name: 'Teaching Loop v2',
+            tag: 'Human-in-the-loop',
+            status: 'm34',
+            flows: ['ingest', 'authz'],
+            path: 'src/koku/memory/teach.py · cli/teach*.py',
+            desc: 'Surfaces high-ROI candidate insights, shorthand, habits, and anti-patterns; handles move-based promote between vaults without duplication.',
+            bullets: ['project_boost × token_roi_boost scoring', 'Move-based teach.promote leaves URN stub', 'Audit log in mem_teach_log with undo'],
+            links: ['ui', 'brain_db', 'ws_db', 'prj_db'],
+          },
+        ],
+      },
+      {
+        id: 'L5',
+        title: '5 · Pluggable Providers & External Connector Tiers',
+        arrow: '↓ Local CPU ONNX · Subprocess CLI · Loopback MCP',
+        nodes: [
+          {
+            id: 'onnx',
+            name: 'FastEmbed & FlashRank',
+            tag: 'CPU ONNX · Fallback',
+            status: 'built',
+            flows: ['recall'],
+            path: 'src/koku/vector/onnx.py · embed.py',
+            desc: 'Cross-platform (Linux, macOS, Windows) lazy ONNX bi-encoder and cross-encoder reranker with seamless fallback to hash-768-v1.',
+            bullets: ['Zero PyTorch/CUDA required', 'Offline local_files_only=True support', 'Stores model_id alongside int8 vectors'],
+            links: ['recall_svc'],
+          },
+          {
+            id: 'providers_l5',
+            name: 'Synthesis Providers',
+            tag: 'Optional · Off Read Path',
+            status: 'm2',
+            flows: ['ingest', 'orch'],
+            path: 'koku.synthesis entry_points (M2)',
+            desc: 'Never invoked on interactive recall. Used strictly on explicit --remote / background synthesis through allowed local CLIs or plugins.',
+            bullets: ['Built-in CLIs: claude, cursor-agent, copilot', 'Pluggable via contracts/providers.py (M2)', 'Gated by Locality × Sensitivity'],
+            links: ['membrane'],
+          },
+          {
+            id: 'connectors',
+            name: '3-Tier Connectors',
+            tag: 'GitHub · Jira · Slack',
+            status: 'm34',
+            flows: ['orch', 'ingest'],
+            path: 'src/koku/resolvers/ · connector_registry',
+            desc: 'Coordinates work across external trackers using Tier 1 MCP bridge, Tier 2 host connector sync snapshots, and Tier 3 gh/glab CLI adapters.',
+            bullets: ['Field-level SoT prevents echo overwrite', 'Redacts title & summary on ingest', 'Stored in orch_external_refs'],
+            links: ['orch_svc', 'redactor', 'prj_db'],
+          },
+        ],
+      },
+      {
+        id: 'L6',
+        title: '6 · Encrypted Storage — 3-Tier Federated DuckDB Vaults & OS Security',
+        arrow: '',
+        nodes: [
+          {
+            id: 'registry',
+            name: 'registry.duckdb',
+            tag: 'Control Plane · 7 tables',
+            status: 'built',
+            flows: ['recall', 'authz', 'orch', 'ingest'],
+            path: 'src/koku/engine/registry.py',
+            desc: 'Encrypted control-plane database storing vault keys, multi-root mappings, agent profiles, capability grants, connectors, and Token ROI metrics.',
+            bullets: ['registry_vaults · registry_project_roots', 'authz_agents · authz_grants · authz_pending_approvals', 'connector_registry · metrics_token_economy'],
+            links: ['authz_gate', 'daemon', 'keychain'],
+          },
+          {
+            id: 'brain_db',
+            name: 'brain.duckdb',
+            tag: 'Tier 1 · Global',
+            status: 'built',
+            flows: ['recall', 'ingest'],
+            path: 'src/koku/storage/schema.py (v6)',
+            desc: 'Personal Second Brain shared across every workspace and project: preferences, shorthand, workflow habits, anti-patterns, and sealed ME node.',
+            bullets: ['Schema v6 (9 dead v1 tables dropped)', 'mem_context_cards · mem_cross_refs · mem_pointers', 'Separate AES-256-GCM data_key'],
+            links: ['recall_svc', 'teach_svc'],
+          },
+          {
+            id: 'ws_db',
+            name: 'workspaces/{ws}.duckdb',
+            tag: 'Tier 2 · Optional',
+            status: 'built',
+            flows: ['recall', 'ingest'],
+            path: 'src/koku/storage/schema.py (v6)',
+            desc: 'Optional shared domain conventions across related repos (e.g., org CI standards, glossary). Zero duplication via canonical URN refs.',
+            bullets: ['Overrides Global rules inside workspace only', 'Read by all member projects via Python fan-out', 'Move-based promote from projects'],
+            links: ['recall_svc', 'teach_svc'],
+          },
+          {
+            id: 'prj_db',
+            name: 'projects/{prj}.duckdb',
+            tag: 'Tier 3 · Isolated',
+            status: 'built',
+            flows: ['recall', 'orch', 'ingest'],
+            path: 'src/koku/storage/schema.py (v6)',
+            desc: 'Cryptographically isolated project vault holding its own DAG (orch_*), sessions, leases, handoffs, and external ticket snapshots.',
+            bullets: ['8 orch_* tables in Schema v6', 'Crypto-shred deletes project without touching Brain', 'Per-project data_key in registry.duckdb'],
+            links: ['orch_svc', 'recall_svc', 'connectors'],
+          },
+          {
+            id: 'keychain',
+            name: 'OS Keychain & ACLs',
+            tag: 'Win · macOS · Linux',
+            status: 'built',
+            flows: ['authz'],
+            path: 'keyring("koku") · engine/vault.py',
+            desc: 'Stores master key in macOS Keychain, Linux Secret Service/KWallet, or Windows Credential Manager. Never written to units or logs.',
+            bullets: ['AES-256-GCM key wrapping', 'X25519 recovery key support', 'Zero plaintext keys in DuckDB or git'],
+            links: ['registry'],
+          },
+        ],
+      },
+    ];
+
+    const ALL_NODES = {};
+    LAYERS.forEach(l => l.nodes.forEach(n => { ALL_NODES[n.id] = { ...n, layer: l.title }; }));
+
+    let activeFlow = 'all';
+    let selectedId = 'recall_svc';
+
+    function renderStack() {
+      const container = document.getElementById('arch-stack');
+      container.innerHTML = LAYERS.map((layer) => {
+        const cards = layer.nodes.map((n) => {
+          const st = STATUS_STYLES[n.status];
+          const matchesFlow = activeFlow === 'all' || n.flows.includes(activeFlow);
+          const isSelected = selectedId === n.id;
+          return `
+            <button
+              type="button"
+              data-node="${n.id}"
+              class="node-card text-left rounded-lg border p-2.5 transition-all min-w-0 ${
+                isSelected
+                  ? 'border-amber-500 ring-2 ring-amber-500/30 bg-[var(--card)]'
+                  : 'border-[var(--border)] bg-[var(--card)] hover:border-amber-500/60'
+              } ${matchesFlow ? 'opacity-100' : 'opacity-25'}"
+            >
+              <div class="flex items-center justify-between gap-1.5 mb-1">
+                <span class="inline-flex items-center gap-1.5 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0 ${st.dot}"></span>
+                  <span class="text-xs font-semibold text-[var(--foreground)] truncate">${n.name}</span>
+                </span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">${n.tag}</div>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="space-y-1.5">
+            <div class="rounded-xl border border-[var(--border)] bg-[var(--content)] p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold tracking-wide text-[var(--foreground)]">${layer.title}</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-${Math.min(layer.nodes.length, 5)} gap-2">
+                ${cards}
+              </div>
+            </div>
+            ${layer.arrow ? `<div class="text-center text-xs font-mono text-[var(--muted-foreground)] py-0.5">${layer.arrow}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.node-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedId = btn.dataset.node;
+          renderStack();
+          renderInspector();
+        });
+      });
+    }
+
+    function renderInspector() {
+      const n = ALL_NODES[selectedId];
+      if (!n) return;
+      const st = STATUS_STYLES[n.status];
+      document.getElementById('insp-title').textContent = n.name;
+      document.getElementById('insp-path').textContent = n.path;
+      document.getElementById('insp-desc').textContent = n.desc;
+      const badge = document.getElementById('insp-badge');
+      badge.className = `text-xs px-2 py-0.5 rounded-full font-medium ${st.badge}`;
+      badge.textContent = st.label;
+
+      document.getElementById('insp-bullets').innerHTML = n.bullets.map(b => `<li>${b}</li>`).join('');
+      document.getElementById('insp-links').innerHTML = n.links.map(id => {
+        const target = ALL_NODES[id];
+        if (!target) return '';
+        return `<button type="button" data-jump="${id}" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-amber-500 transition-colors">${target.name}</button>`;
+      }).join('');
+
+      document.querySelectorAll('[data-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedId = btn.dataset.jump;
+          renderStack();
+          renderInspector();
+        });
+      });
+    }
+
+    document.querySelectorAll('.flow-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFlow = btn.dataset.flow;
+        document.querySelectorAll('.flow-btn').forEach(b => {
+          const active = b.dataset.flow === activeFlow;
+          b.className = `flow-btn px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] transition-colors ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'bg-[var(--card)] text-[var(--foreground)] hover:opacity-80'
+          }`;
+        });
+        renderStack();
+      });
+    });
+
+    renderStack();
+    renderInspector();
+  </script>
+</body>
+</html>

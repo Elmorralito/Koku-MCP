@@ -17,6 +17,14 @@ Pre-alpha (`v0.1.0`). Milestones completed:
 - **M0:** Clean `koku` rebrand, **AC-2 (`Obsidian Amber Prism`)** brand system (`docs/brand/`), Python 3.14 support, PyPI-only lockfile, Windows/macOS/Linux login services, and `main`-only GitHub Actions CI.
 - **M1:** Control-plane `registry.duckdb` extensions, Schema v6 migration (drops vestigial v1 tables, adds `orch_*` DAG tables, `mem_context_cards`, and `mem_cross_refs`), per-vault locks, Python-side 3-tier federated recall (`project > workspace > global`) with adaptive cutoff and session delta dedup, and optional cross-platform ONNX backends (`fastembed` / `flashrank`).
 
+## Architecture
+
+<p align="center">
+  <img src="docs/brand/koku-architecture.svg" alt="Koku Full System Architecture" width="100%">
+</p>
+
+> For flow-highlighting (**Token-Economy Recall**, **Hive Mind & AuthZ**, **Project Orchestration**, **Session Ingest & Teach**) and a clickable node inspector, open [docs/architecture.html](docs/architecture.html) locally in any browser.
+
 ## Install
 
 Requires **Python 3.12–3.14**, [Poetry](https://python-poetry.org/) or [uv](https://docs.astral.sh/uv/), and **Node 18+**. Runs on **Linux, macOS, and Windows**.
