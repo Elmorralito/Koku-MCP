@@ -783,7 +783,8 @@ class SocketClient:
         for attempt in range(_ATTEMPTS):
             sent = False
             try:
-                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                af_unix: int = getattr(socket, "AF_UNIX", 1)
+                with socket.socket(af_unix, socket.SOCK_STREAM) as sock:
                     sock.settimeout(timeout)
                     sock.connect(str(self._path))
                     sock.sendall(payload)
