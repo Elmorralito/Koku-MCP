@@ -1,0 +1,77 @@
+name: Secret Scan
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - dev
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          # sha256 of the linux_x64 tarball, from the release's checksums file.
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          mkdir gitleaks-bin
+          tar -xzf gitleaks.tar.gz -C gitleaks-bin gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+          gitleaks-bin/gitleaks version
+
+      - name: Run Gitleaks security scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          log_opts=()
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            log_opts=("--log-opts=${BASE_SHA}..${HEAD_SHA}")
+          fi
+          status=0
+          gitleaks git --redact -v --exit-code=2 --report-format=sarif --report-path=results.sarif \
+            "${log_opts[@]}" || status=$?
+          case "$status" in
+            0) echo "## No leaks detected" ;;
+            2)
+              echo "## Gitleaks detected secrets"
+              echo
+              echo "| Rule ID | Commit | File | Start Line | Author | Date | Email |"
+              echo "| --- | --- | --- | --- | --- | --- | --- |"
+              jq -r --arg repo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '.runs[0].results[]
+                | .partialFingerprints as $f | .locations[0].physicalLocation as $l
+                | "| \(.ruleId) | [\($f.commitSha[:7])](\($repo)/commit/\($f.commitSha)) | [\($l.artifactLocation.uri)](\($repo)/blob/\($f.commitSha)/\($l.artifactLocation.uri)#L\($l.region.startLine)) | \($l.region.startLine) | \($f.author) | \($f.date) | \($f.email) |"' \
+                results.sarif
+              ;;
+            *) echo "## Gitleaks exited with error (exit code $status)" ;;
+          esac >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload Gitleaks report
+        if: always() && hashFiles('results.sarif') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitleaks-results.sarif
+          path: results.sarif

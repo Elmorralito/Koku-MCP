@@ -1,0 +1,47 @@
+# Checks the Poetry lockfile, installs it and audits that environment with pip-audit.
+name: Supply Chain Check
+
+on:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "poetry.lock"
+      - ".github/scripts/**"
+      - ".github/workflows/*.yml"
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - "pyproject.toml"
+      - "poetry.lock"
+      - ".github/scripts/**"
+      - ".github/workflows/*.yml"
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Install Poetry
+        run: pipx install "poetry>=2.2,<3"
+
+      - name: Run supply chain security checks
+        run: /bin/bash .github/scripts/supply_chain_check.sh

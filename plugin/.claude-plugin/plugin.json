@@ -1,0 +1,6 @@
+{
+  "name": "koku",
+  "version": "0.1.0",
+  "description": "A local second brain for an environment: rules, constraints and decisions from documents, plus what was decided and preferred in your Claude Code and Cursor sessions, each with its evidence, served model-free.",
+  "license": "Apache-2.0"
+}

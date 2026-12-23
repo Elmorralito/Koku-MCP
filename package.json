@@ -1,0 +1,35 @@
+{
+  "name": "koku-mcp",
+  "version": "0.1.0",
+  "description": "Installs koku and registers its MCP server with Claude Code, Cursor, and local agents.",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Daniel Restrepo Hincapie",
+  "homepage": "https://github.com/Elmorralito/koku-mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Elmorralito/koku-mcp.git"
+  },
+  "bin": {
+    "koku-mcp": "launcher/koku-mcp.mjs"
+  },
+  "files": [
+    "launcher/koku-mcp.mjs",
+    "pyproject.toml",
+    "poetry.lock",
+    "src/koku/**/*.py",
+    "src/koku/py.typed",
+    "plans/",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ]
+}

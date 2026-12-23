@@ -1,0 +1,15 @@
+# "What does X mean?" (docs/archive/v1/18). Loaded by koku.retrieval.specs; steps run in
+# koku.retrieval.plans (ADR-013). Root concepts are never matched.
+plan: define
+version: 4
+inputs: {term: required, query: optional}
+seed: [alias_lookup: term]
+expand:
+  edges: [about]
+  types: [definition, rule, constraint, fact, decision, insight]
+  depth: 1
+filter: {status: [active]}
+budget: 400
+pack: {max_nodes: 5}
+# ADR-009 owns these numbers; the loader rejects a file that disagrees.
+sufficiency: {coverage: 1.0, mining_completeness: 0.5}

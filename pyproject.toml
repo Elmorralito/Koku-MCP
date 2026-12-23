@@ -1,0 +1,252 @@
+[project]
+name = "koku"
+version = "0.1.0"
+description = "Koku: carved in local obsidian, shared across every agent. Local-first encrypted Second Brain and multi-agent project logistics orchestrator over MCP."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Daniel Restrepo Hincapie" }]
+# Python 3.14 local primary; 3.12-3.14 CI matrix (requires >=3.11.5,<3.15).
+requires-python = ">=3.11.5,<3.15"
+keywords = ["mcp", "context", "knowledge-graph", "duckdb", "ai-agents", "orchestration"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
+
+# Base dependencies: what the shim, the CLI and the storage layer need. Nothing heavy
+# (docs/archive/v1/25: no module in shim/ may import mining/ or ML libraries).
+dependencies = [
+  # ADR-002 / 05-tech-stack: DuckDB 2.0.x. 2.0.0 shipped 2026-10-21 and passed the ">=14 days
+  # old" pin rule on 2026-11-04 (ADR-014 amendment); G1 storage checks pass on it. Files and
+  # search indexes 1.5.6 built still open: the engine rebuilds the index (docs/archive/v1/04 §7).
+  "duckdb==2.0.*",
+  "keyring>=25,<26",
+  # ADR-025: AES-256-GCM key wrapping and the X25519 recovery key. Declared so koku does not
+  # depend on mcp's pyjwt[crypto] by accident. >=50 for CVE-2026-69247 (PKCS#7 Bleichenbacher
+  # oracle, fixed in 50.0.0) and CVE-2026-69249 (path-building blow-up, fixed in 49.0.0); a
+  # security fix skips the 14-day cooldown (.github/dependabot.yml).
+  "cryptography>=50,<51",
+  # MCP Python SDK 2.x (protocol 2026-07-28, dual-era stdio). 2.3.0 (2026-10-02) is >=14 days
+  # old; exact pin at G1.
+  "mcp>=2.3,<3",
+  # YAML configs (T0) and the declarative plan files; safe_load only. 6.0.3 is >=14 days old.
+  "pyyaml>=6.0.2,<7",
+  # CLI progress for ``koku mine``. tqdm throttles redraws and clears the line; the
+  # hand-rolled bar left the tail of the previous line on screen.
+  "tqdm>=4.67,<5",
+]
+
+[project.optional-dependencies]
+# Cross-platform local embeddings (FastEmbed ONNX) and reranking (FlashRank ONNX), added in M1.
+# Kept empty/minimal in M0 so the base install remains fast and offline-friendly across all 3 OSes.
+mining = ["sentence-transformers>=3; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[project.scripts]
+koku = "koku.cli:main"
+koku-shim = "koku.shim:main"
+
+[project.urls]
+Homepage = "https://github.com/Elmorralito/koku-mcp"
+Repository = "https://github.com/Elmorralito/koku-mcp"
+Changelog = "https://github.com/Elmorralito/koku-mcp/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+  "pre-commit>=4.2",
+  "ruff>=0.14",
+  "mypy>=1.14",
+  "pytest>=8.3",
+  "pytest-cov>=6",
+  "hypothesis>=6.120",
+  "types-pyyaml>=6.0.12",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/koku"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"plans" = "koku/plans"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/koku", "plans", "rules", "README.md", "LICENSE", "CHANGELOG.md"]
+
+# ---------------------------------------------------------------------------------------------
+# Poetry: the environment is .venv in this checkout (poetry.toml) and resolves from PyPI.
+# ---------------------------------------------------------------------------------------------
+[tool.poetry]
+packages = [{ include = "koku", from = "src" }]
+requires-poetry = ">=2.2,<3"
+
+# ---------------------------------------------------------------------------------------------
+# python-semantic-release (tag-only on main, aligned with reference repos)
+# ---------------------------------------------------------------------------------------------
+[tool.semantic_release]
+version_toml = ["pyproject.toml:project.version"]
+tag_format = "v{version}"
+allow_zero_version = true
+commit_message = "chore(release): v{version} [skip ci]"
+major_on_zero = false
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+# ---------------------------------------------------------------------------------------------
+# ruff: lint + format (docs/archive/v1/25)
+# ---------------------------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W",    # pycodestyle
+  "F",         # pyflakes
+  "I",         # isort
+  "B",         # bugbear
+  "UP",        # pyupgrade
+  "N",         # pep8-naming
+  "S",         # bandit (security)
+  "ANN",       # annotations: type hints everywhere
+  "D",         # docstrings: public functions touching user content document sensitivity handling
+  "RUF",
+  "PT",        # pytest style
+  "SIM",
+  "TID",       # tidy imports (banned-api below enforces the shim boundary)
+  "C4",
+  "PL",        # pylint subset
+]
+ignore = [
+  "D100", "D104", "D105", "D107",   # module/package/magic/__init__ docstrings not required
+  "D203", "D213",                   # incompatible pairs; keep D211/D212
+  "PLR2004",                        # magic values in tests and formulas are fine
+  "PLR0913",                        # dataclass-shaped constructors
+  "S101",                           # asserts are used for internal invariants; tests use them
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "ANN", "S", "PLR", "N802"]
+"src/koku/shim/**" = ["D"]
+# The teaching page's HTML, CSS and script are kept as strings (ADR-069 D7).
+"src/koku/cli/teach_page.py" = ["E501"]
+"src/koku/cli/explore_page.py" = ["E501", "RUF001"]
+"src/koku/cli/demo_page.py" = ["E501", "RUF001"]
+# mining/ is the one package allowed to import model clients (docs/archive/v1/25). TID251 is the
+# banned-api rule below; ignoring it here is what makes that allowance real.
+"src/koku/mining/**" = ["TID251"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# docs/archive/v1/25: ML libraries live in mining/ only (that package ignores TID251). The shim's ban
+# on importing mining/ is an AST test (tests/test_engine.py), because the
+# engine is required to import mining/ and a global ban would forbid it.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"torch".msg = "ML libraries are banned outside mining/ (docs/archive/v1/25)"
+"transformers".msg = "ML libraries are banned outside mining/ (docs/archive/v1/25)"
+"sentence_transformers".msg = "ML libraries are banned outside mining/ (docs/archive/v1/25)"
+"anthropic".msg = "model clients live in mining/ only (docs/archive/v1/25)"
+"docling".msg = "document processing lives in mining/ only (docs/archive/v1/25)"
+"presidio_analyzer".msg = "PII labelling lives in mining/ or security/ only (docs/archive/v1/25)"
+"spacy".msg = "NLP libraries live in mining/ only (docs/archive/v1/25)"
+
+[tool.ruff.lint.isort]
+known-first-party = ["koku"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# ---------------------------------------------------------------------------------------------
+# mypy --strict on the engine core (docs/archive/v1/25)
+# ---------------------------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+mypy_path = "src"
+packages = ["koku"]
+
+[[tool.mypy.overrides]]
+module = ["duckdb", "duckdb.*"]
+ignore_missing_imports = true
+
+# Optional extras ([mining]): imported lazily, absent from a base install, so the type check
+# must pass with or without them.
+[[tool.mypy.overrides]]
+module = ["sentence_transformers", "sentence_transformers.*"]
+ignore_missing_imports = true
+
+# tqdm ships no type information; its stubs (types-tqdm) are not a dependency. Only
+# ``cli/progress.py`` uses it.
+[[tool.mypy.overrides]]
+module = ["tqdm", "tqdm.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------------------------------------
+# pytest (docs/archive/v1/22 test layers)
+# ---------------------------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# One file per feature (ADR-062 amendment): tests/test_*.py for memory, tests/v1/ for the
+# statement engine, storage and host surface that v1 shipped.
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+markers = [
+  "security: fail-closed and leak-path checks",
+  "perf: opt-in latency and scale checks (KOKU_PERF=1)",
+  "retention: runs with the policy's wall-clock maximum age (ADR-072)",
+]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+# The coverage gate measures the v2 memory modules (ADR-062).
+# Paths, not module names: naming ``koku.eval.live`` or ``koku.cli.memory`` makes coverage
+# import those packages at start-up, before the test fixtures set the environment up, and the
+# run aborts (exit 134).
+include = [
+  "*/koku/memory/*",
+  "*/koku/sources/*",
+  "*/koku/redact/*",
+  "*/koku/vector/*",
+  "*/koku/pointers/*",
+  "*/koku/engine/brain.py",
+  "*/koku/eval/live.py",
+  "*/koku/eval/yamlio.py",
+  "*/koku/cli/memory.py",
+  # The service layer and its contracts (ADR-068).
+  "*/koku/services/*",
+  "*/koku/contracts/*",
+  # The declared policy and its command (ADR-072).
+  "*/koku/security/policy.py",
+  "*/koku/cli/policy.py",
+]
+branch = true
+
+[tool.coverage.report]
+# docs/archive/v1/22: 85 % on engine core, 100 % on checks and formulas.
+fail_under = 85
+show_missing = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "@overload",
+]

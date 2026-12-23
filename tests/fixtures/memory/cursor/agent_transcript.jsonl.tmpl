@@ -1,0 +1,3 @@
+{"role": "user", "message": {"content": [{"type": "text", "text": "<user_query>\nWe decided to keep invoices for seven years because of the tax audit rule.\n</user_query>"}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Understood: retention is seven years."}, {"type": "tool_use", "name": "StrReplace", "input": {"path": "{ROOT}/src/ledgerly/retention.py", "old_string": "YEARS = 5", "new_string": "YEARS = 7"}}]}}
+{"type": "turn_ended", "status": "completed"}

@@ -1,0 +1,44 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Koku mark">
+  <defs>
+    <radialGradient id="koku-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#9333ea" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="koku-tl" x1="41" y1="41" x2="57" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fde047"/>
+    </linearGradient>
+    <linearGradient id="koku-tr" x1="57" y1="41" x2="73" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="koku-br" x1="57" y1="60" x2="73" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="65%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="koku-bl" x1="41" y1="60" x2="57" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <circle cx="57" cy="60" r="34" fill="url(#koku-glow)"/>
+  <polygon points="29,26 45,26 37,35 29,26" fill="#64748b"/>
+  <polygon points="29,26 37,35 37,85 29,94" fill="#373a42"/>
+  <polygon points="45,26 45,46 37,60 37,35" fill="#22242a"/>
+  <polygon points="45,74 45,94 37,85 37,60" fill="#16181d"/>
+  <polygon points="29,94 45,94 37,85" fill="#0c0d10"/>
+  <polyline points="45,46 37,60 45,74" stroke="#fbbf24" stroke-width="1.2" stroke-linejoin="round" fill="none" opacity="0.8"/>
+  <polygon points="73,26 91,26 69,41 61,39" fill="#5c6270"/>
+  <polygon points="91,26 72,51 69,41" fill="#272a32"/>
+  <polygon points="61,39 69,41 72,51 60,46" fill="#181a20"/>
+  <polygon points="60,74 72,69 91,94 69,79" fill="#4b505c"/>
+  <polygon points="72,69 91,94 73,94 69,79" fill="#23262e"/>
+  <polygon points="60,74 69,79 73,94 61,81" fill="#14161b"/>
+  <polygon points="57,41 41,60 57,60" fill="url(#koku-tl)"/>
+  <polygon points="57,41 73,60 57,60" fill="url(#koku-tr)"/>
+  <polygon points="57,79 73,60 57,60" fill="url(#koku-br)"/>
+  <polygon points="57,79 41,60 57,60" fill="url(#koku-bl)"/>
+  <polygon points="57,49 65,60 57,71 49,60" fill="#ffffff" opacity="0.32"/>
+</svg>

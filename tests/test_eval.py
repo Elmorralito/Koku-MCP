@@ -1,0 +1,206 @@
+"""``koku eval --live`` on the synthetic corpus, and the YAML writer (ADR-062, amended)."""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+from pathlib import Path
+
+import pytest
+
+from koku.eval.live import (
+    FROZEN,
+    PRIVATE,
+    _hold_out,
+    _with_ci,
+    make_questions,
+    mcnemar_exact,
+    render,
+    run_live,
+    score_labels,
+)
+from koku.memory.consolidate import consolidate
+from koku.memory.ingest import ingest
+from koku.memory.link import link
+from koku.memory.store import MemoryStore
+from koku.pointers.generator import run
+from koku.redact import Redactor
+from tests.support import Corpus, claude_line, write_session
+
+
+def _extra_sessions(corpus: Corpus, count: int) -> None:
+    """More Claude Code sessions, each with a cue the assistant restates in other words."""
+    for n in range(count):
+        day = f"2026-10-{10 + n:02d}T10:00:"
+        cue = (
+            f"Let's use the staging bucket number {n} for the ledger exports "
+            "because the auditors read from there."
+        )
+        reply = [{"type": "text", "text": f"Understood, exports go to store {n} now."}]
+        write_session(
+            corpus,
+            f"extra-{n}",
+            [
+                claude_line(corpus.root, f"extra-{n}", f"x{n}u", "user", day + "00Z", cue),
+                claude_line(corpus.root, f"extra-{n}", f"x{n}a", "assistant", day + "20Z", reply),
+            ],
+        )
+
+
+def _run(corpus: Corpus, out: Path, **kwargs: object):
+    return run_live(
+        root=corpus.root,
+        sessions=50,
+        questions=40,
+        out_root=out,
+        claude_base=corpus.claude,
+        cursor_user=corpus.cursor_user,
+        cursor_home=corpus.cursor_home,
+        home=corpus.root.parent.parent,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_live_eval_writes_private_outputs_only(
+    tmp_path: Path, corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _extra_sessions(corpus, 8)
+    out = tmp_path / "repo"
+    old = os.umask(0o022)  # a permissive umask must not leak into the private files
+    try:
+        report, out_dir = _run(corpus, out)
+    finally:
+        os.umask(old)
+    assert out_dir.is_relative_to(out / PRIVATE)
+    assert out_dir.stat().st_mode & 0o077 == 0
+    for name in ("questions.jsonl", "results.json", "pointers_to_label.jsonl"):
+        assert (out_dir / name).stat().st_mode & 0o077 == 0
+    assert report.boundary == "one project"
+    assert report.questions.get("echo", 0) >= 1
+    metrics = report.per_encoder["hash-768-v1"]
+    assert metrics["budget"] == 1200
+    answerable = metrics["answerable"]
+    assert isinstance(answerable, dict)
+    low, high = answerable["recall@5"]["ci95"]
+    assert low <= answerable["recall@5"]["value"] <= high
+    assert 0 < answerable["tokens_per_question"] <= 1200
+    assert answerable["tokens_per_answered"] is None or (
+        answerable["tokens_per_answered"] >= answerable["tokens_per_question"]
+    )
+    pair = report.comparisons["fts-only vs hash-768-v1"]
+    assert 0.0 <= float(pair["p_mcnemar_exact"]) <= 1.0  # type: ignore[arg-type]
+    text = render(report)
+    assert "answerable" in text
+    for line in (out_dir / "questions.jsonl").read_text().splitlines():
+        question = json.loads(line)
+        assert question["text"] not in text  # aggregate output carries no question text
+    assert not list(tmp_path.glob("koku-live-*"))  # scratch environment removed
+
+
+def test_echo_questions_come_from_the_reply_not_the_gold(
+    store: MemoryStore, corpus: Corpus, adapters: list
+) -> None:
+    _extra_sessions(corpus, 4)
+    ingest(store.env, corpus.root, adapters, redactor=Redactor())
+    consolidate(store)
+    qs = [q for q in make_questions(store, 30) if q.type == "echo"]
+    assert qs
+    for q in qs:
+        assert q.exclude
+        assert q.exclude[0] not in q.gold
+        reply = store.turns([q.exclude[0]])[q.exclude[0]]
+        assert reply.role == "assistant"
+        assert q.text in reply.text
+        gold = store.turns(q.gold)[q.gold[0]]
+        assert gold.role == "user"
+        assert q.text not in gold.text
+
+
+def test_held_out_sessions_are_gone_and_their_questions_unanswerable(
+    store: MemoryStore, corpus: Corpus, adapters: list
+) -> None:
+    _extra_sessions(corpus, 8)
+    ingest(store.env, corpus.root, adapters, redactor=Redactor())
+    before = store.counts()["sessions"]
+    held = _hold_out(store, 0.4, random.Random(3))
+    assert held
+    assert store.counts()["sessions"] < before
+    stored = [str(r[0]) for r in store.env.execute("SELECT text FROM mem_turns").fetchall()]
+    for h in held:
+        assert not any(h.text in text for text in stored)
+    qs = make_questions(store, 40, held=held)
+    assert any(q.type == "unanswerable" and not q.gold for q in qs)
+
+
+def test_superseded_pointers_make_current_questions(
+    store: MemoryStore, corpus: Corpus, adapters: list
+) -> None:
+    ingest(store.env, corpus.root, adapters, redactor=Redactor())
+    consolidate(store)
+    link(store, corpus.root)
+    run(store, redactor=Redactor())
+    current = [q for q in make_questions(store, 40) if q.type == "current"]
+    assert current
+    for q in current:
+        assert q.stale
+        assert not set(q.stale) & set(q.gold)
+
+
+def test_frozen_set_round_trip_and_human_edits(tmp_path: Path, corpus: Corpus) -> None:
+    _extra_sessions(corpus, 6)
+    out = tmp_path / "repo"
+    first, _ = _run(corpus, out, freeze=True, holdout=0.0)
+    frozen = out / PRIVATE / FROZEN
+    assert frozen.stat().st_mode & 0o077 == 0
+    rows = [json.loads(line) for line in frozen.read_text().splitlines()]
+    echo = next(r for r in rows if r["type"] == "echo")
+    echo["text"], echo["origin"] = "where do the ledger exports go?", "human"
+    frozen.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    second, _ = _run(corpus, out, questions_file=frozen, holdout=0.0)
+    assert sum(second.questions.values()) == sum(first.questions.values())
+    assert "origin:human" in second.per_encoder["hash-768-v1"]
+
+
+def test_mcnemar_and_bootstrap() -> None:
+    assert mcnemar_exact(0, 0) == 1.0
+    assert mcnemar_exact(3, 3) == 1.0
+    assert mcnemar_exact(0, 5) == pytest.approx(0.0625)
+    assert mcnemar_exact(10, 0) == pytest.approx(2 / 1024)
+    ranks = [1, None, 3, 7, None, 2, 1, None, 4, 1]
+    a = _with_ci(ranks, 5, random.Random(1))
+    b = _with_ci(ranks, 5, random.Random(1))
+    assert a == b
+    assert a["value"] == 0.6
+    low, high = a["ci95"]  # type: ignore[misc]
+    assert low < 0.6 < high
+
+
+def test_pointer_labels_give_precision_with_an_interval(tmp_path: Path) -> None:
+    path = tmp_path / "labels.jsonl"
+    rows = (
+        [{"kind": "decision", "label": "correct"}] * 8
+        + [{"kind": "decision", "label": "incorrect"}] * 2
+        + [{"kind": "preference", "label": "unsure"}, {"kind": "preference", "label": ""}]
+    )
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    result = score_labels(path)
+    decision = result["decision"]
+    assert isinstance(decision, dict)
+    assert decision["precision"] == 0.8
+    low, high = decision["ci95"]
+    assert low < 0.8 < high
+    assert result["preference"] == {"n": 0, "precision": None, "unsure": 1}
+
+
+def test_frozen_set_keeps_its_held_out_sessions_out(tmp_path: Path, corpus: Corpus) -> None:
+    _extra_sessions(corpus, 10)
+    out = tmp_path / "repo"
+    first, _ = _run(corpus, out, freeze=True, holdout=0.4)
+    assert first.questions.get("unanswerable", 0) >= 1
+    second, _ = _run(corpus, out, questions_file=out / PRIVATE / FROZEN)
+    removed = [n for n in second.notes if "held-out sessions of the frozen set removed" in n]
+    assert removed
+    assert not removed[0].startswith("0 ")
+    metrics = second.per_encoder["hash-768-v1"]["type:unanswerable"]
+    assert metrics["false_sufficient"] == 0.0  # type: ignore[index]

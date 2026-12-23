@@ -1,0 +1,8 @@
+---
+description: Models only through the Claude Code, Cursor or Copilot CLI (ADR-066)
+alwaysApply: true
+---
+
+Follow `AGENTS.md` → "Models and agents: CLI only". Every model call goes through `claude -p`,
+`cursor-agent -p` or `copilot`. Never add or call a model SDK, HTTP model API, local model
+runtime or other agent.

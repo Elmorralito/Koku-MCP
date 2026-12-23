@@ -1,0 +1,66 @@
+# Python is linted and formatted with ruff, and type-checked with mypy --strict,
+# via the local `poetry run` hooks below.
+---
+# Vendored third-party tooling (the Impeccable design skill and its agents) is kept byte for byte
+# as upstream ships it, so a later `impeccable update` replaces it cleanly.
+exclude: ^\.(claude|cursor|github)/(skills/impeccable/|agents/impeccable-)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-toml
+      - id: detect-private-key
+
+  # The reference uses koalaman/shellcheck-precommit, which shells out to
+  # Docker when the client is installed. This machine has the client and no
+  # daemon, so the hook calls the local binary (ShellCheck 0.11).
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.1
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        # Project config is mypy --strict on the koku package. An isolated
+        # mirrors-mypy env cannot import duckdb, mcp or pydantic.
+        entry: poetry run mypy
+        language: system
+        types: [python]
+        files: ^src/koku/
+        pass_filenames: false
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.37.1
+    hooks:
+      - id: yamllint
+        args: [-c, .yamllint.yaml]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.7
+    hooks:
+      - id: actionlint
+        args: ["-color"]
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.45.0
+    hooks:
+      - id: markdownlint
+        exclude: ^docs/
+        args: ["--fix", "--disable", "MD013,MD033,MD041,MD024,MD025"]

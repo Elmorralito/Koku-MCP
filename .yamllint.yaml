@@ -1,0 +1,16 @@
+# Loose enough for GitHub Actions (`on:`) and the flow mappings in plans/*.yaml.
+# The design package is excluded in .pre-commit-config.yaml.
+---
+extends: default
+rules:
+  document-start: disable
+  line-length: disable
+  comments: disable
+  comments-indentation: disable
+  truthy:
+    check-keys: false
+  braces:
+    max-spaces-inside: 1
+  brackets:
+    max-spaces-inside: 1
+  commas: disable

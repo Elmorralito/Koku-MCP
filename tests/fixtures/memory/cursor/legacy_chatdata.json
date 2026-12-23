@@ -1,0 +1,12 @@
+{
+  "tabs": [
+    {
+      "tabId": "tab-1",
+      "chatTitle": "Rounding",
+      "bubbles": [
+        {"type": "user", "id": "lb1", "text": "Should invoice totals round half to even?"},
+        {"type": "ai", "id": "lb2", "text": "Banker's rounding avoids bias across many invoices."}
+      ]
+    }
+  ]
+}

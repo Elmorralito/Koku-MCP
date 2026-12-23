@@ -1,0 +1,57 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Koku icon light">
+  <defs>
+    <linearGradient id="kil-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#faf9f7"/>
+      <stop offset="100%" stop-color="#ebe8e2"/>
+    </linearGradient>
+    <radialGradient id="kil-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#9333ea" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="kil-tl" x1="42" y1="43" x2="57" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fde047"/>
+    </linearGradient>
+    <linearGradient id="kil-tr" x1="57" y1="43" x2="72" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="kil-br" x1="57" y1="60" x2="72" y2="77" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="65%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="kil-bl" x1="42" y1="60" x2="57" y2="77" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="112" height="112" rx="28" fill="url(#kil-bg)" stroke="#d6d3cd" stroke-width="2"/>
+  <path d="M13 35 L13 26 Q13 13 26 13 L35 13" stroke="#a8937b" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.75"/>
+  <path d="M17 33 L17 27 Q17 17 27 17 L33 17" stroke="#c7bfb4" stroke-width="0.9" stroke-linecap="round" fill="none" opacity="0.65"/>
+  <path d="M85 13 L94 13 Q107 13 107 26 L107 35" stroke="#a8937b" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.75"/>
+  <path d="M87 17 L93 17 Q103 17 103 27 L103 33" stroke="#c7bfb4" stroke-width="0.9" stroke-linecap="round" fill="none" opacity="0.65"/>
+  <path d="M107 85 L107 94 Q107 107 94 107 L85 107" stroke="#a8937b" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.75"/>
+  <path d="M103 87 L103 93 Q103 103 93 103 L87 103" stroke="#c7bfb4" stroke-width="0.9" stroke-linecap="round" fill="none" opacity="0.65"/>
+  <path d="M35 107 L26 107 Q13 107 13 94 L13 85" stroke="#a8937b" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.75"/>
+  <path d="M33 103 L27 103 Q17 103 17 93 L17 87" stroke="#c7bfb4" stroke-width="0.9" stroke-linecap="round" fill="none" opacity="0.65"/>
+  <circle cx="57" cy="60" r="34" fill="url(#kil-glow)"/>
+  <polygon points="29,26 45,26 37,35 29,26" fill="#52525b"/>
+  <polygon points="29,26 37,35 37,85 29,94" fill="#27272a"/>
+  <polygon points="45,26 45,46 37,60 37,35" fill="#18181b"/>
+  <polygon points="45,74 45,94 37,85 37,60" fill="#111113"/>
+  <polygon points="29,94 45,94 37,85" fill="#09090b"/>
+  <polyline points="45,46 37,60 45,74" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round" fill="none" opacity="0.8"/>
+  <polygon points="73,26 91,26 69,41 61,39" fill="#52525b"/>
+  <polygon points="91,26 72,51 69,41" fill="#27272a"/>
+  <polygon points="61,39 69,41 72,51 60,46" fill="#18181b"/>
+  <polygon points="60,74 72,69 91,94 69,79" fill="#3f3f46"/>
+  <polygon points="72,69 91,94 73,94 69,79" fill="#1f1f23"/>
+  <polygon points="60,74 69,79 73,94 61,81" fill="#111113"/>
+  <polygon points="57,41 41,60 57,60" fill="url(#kil-tl)"/>
+  <polygon points="57,41 73,60 57,60" fill="url(#kil-tr)"/>
+  <polygon points="57,79 73,60 57,60" fill="url(#kil-br)"/>
+  <polygon points="57,79 41,60 57,60" fill="url(#kil-bl)"/>
+  <polygon points="57,49 65,60 57,71 49,60" fill="#ffffff" opacity="0.32"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Koku favicon">
+  <rect width="24" height="24" rx="6" fill="#14151a"/>
+  <polygon points="4,4 9,4 9,9 7,12 9,15 9,20 4,20" fill="#64748b"/>
+  <polygon points="15,4 20,4 14,10 12,8" fill="#475569"/>
+  <polygon points="12,16 14,14 20,20 15,20" fill="#334155"/>
+  <polygon points="11.5,7.5 8,12 11.5,12" fill="#fde047"/>
+  <polygon points="11.5,7.5 15,12 11.5,12" fill="#f59e0b"/>
+  <polygon points="11.5,16.5 15,12 11.5,12" fill="#a855f7"/>
+  <polygon points="11.5,16.5 8,12 11.5,12" fill="#7c3aed"/>
+</svg>

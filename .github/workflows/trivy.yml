@@ -1,0 +1,73 @@
+name: Trivy Security Scan
+
+on:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "poetry.lock"
+      - ".github/workflows/trivy.yml"
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - "pyproject.toml"
+      - "poetry.lock"
+      - ".github/workflows/trivy.yml"
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trivy-fs:
+    name: Filesystem scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      # upload-sarif reads the workflow run; without it the upload fails with
+      # "Resource not accessible by integration".
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.76.0
+          # sha256 of the Linux-64bit tarball, from the release's checksums file.
+          TRIVY_SHA256: e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          mkdir trivy-bin
+          tar -xzf trivy.tar.gz -C trivy-bin trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+          trivy-bin/trivy --version
+
+      - name: Run Trivy vulnerability scanner
+        # The table goes to the log so a failure says what was found; the second run reuses the
+        # downloaded database and writes the SARIF for the Security tab.
+        run: |
+          status=0
+          trivy fs --scanners vuln,misconfig --severity CRITICAL,HIGH --ignore-unfixed \
+            --format table --exit-code 1 . || status=$?
+          trivy fs --scanners vuln,misconfig --severity CRITICAL,HIGH --ignore-unfixed \
+            --skip-db-update --skip-check-update \
+            --format sarif --output trivy-results.sarif --exit-code 0 .
+          exit "$status"
+
+      - name: Upload Trivy results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: always() && hashFiles('trivy-results.sarif') != ''
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-filesystem

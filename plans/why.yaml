@@ -1,0 +1,15 @@
+# "Why is it like this?" (docs/archive/v1/18). Loaded by koku.retrieval.specs; steps run in
+# koku.retrieval.plans (ADR-013). A free-text query seeds from the three best search hits.
+plan: why
+version: 4
+inputs: {statement_id: required_unless_query, query: optional}
+seed: [statement_id, search: query]
+expand:
+  edges: [supersedes, about]
+  types: [rule, decision, definition, constraint, fact, insight, event]
+  depth: 2
+filter: {status: [active, historical, superseded]}
+budget: 1200
+pack: {max_nodes: 12, dedup: false}
+# ADR-009 owns these numbers; the loader rejects a file that disagrees.
+sufficiency: {coverage: 0.8, mining_completeness: 0.8}

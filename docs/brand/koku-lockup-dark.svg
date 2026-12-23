@@ -1,0 +1,19 @@
+<svg width="260" height="72" viewBox="0 0 260 72" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Koku lockup dark">
+  <g transform="translate(4,6) scale(0.5)">
+    <rect x="4" y="4" width="112" height="112" rx="28" fill="#14151a" stroke="#9c8368" stroke-width="2"/>
+    <polygon points="29,26 45,26 37,35 29,26" fill="#94a3b8"/>
+    <polygon points="29,26 37,35 37,85 29,94" fill="#475569"/>
+    <polygon points="45,26 45,46 37,60 37,35" fill="#272a32"/>
+    <polygon points="45,74 45,94 37,85 37,60" fill="#181a20"/>
+    <polygon points="29,94 45,94 37,85" fill="#0f1116"/>
+    <polygon points="73,26 91,26 69,41 61,39" fill="#64748b"/>
+    <polygon points="91,26 72,51 69,41" fill="#334155"/>
+    <polygon points="60,74 72,69 91,94 69,79" fill="#4b5563"/>
+    <polygon points="72,69 91,94 73,94 69,79" fill="#272b35"/>
+    <polygon points="57,41 41,60 57,60" fill="#fde047"/>
+    <polygon points="57,41 73,60 57,60" fill="#f59e0b"/>
+    <polygon points="57,79 73,60 57,60" fill="#e879f9"/>
+    <polygon points="57,79 41,60 57,60" fill="#7c3aed"/>
+  </g>
+  <text x="80" y="48" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.03em" fill="#f5f2eb">koku</text>
+</svg>

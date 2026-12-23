@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 \"$(git rev-parse --show-toplevel)/.claude/hooks/block-external-models.py\" --agent copilot",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

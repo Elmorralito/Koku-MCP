@@ -1,0 +1,15 @@
+{
+  "composerHeaders": [
+    {"composerId": "comp-adr", "workspaceId": "ws1", "createdAt": 1792576800000, "lastUpdatedAt": 1792577400000, "value": {"type": "head", "composerId": "comp-adr", "name": "Draft the bun ADR", "workspaceIdentifier": {"id": "ws1", "uri": {"$mid": 1, "fsPath": "{ROOT}", "external": "file://{ROOT}", "path": "{ROOT}", "scheme": "file"}}}},
+    {"composerId": "comp-other", "workspaceId": "ws2", "createdAt": 1792576800000, "lastUpdatedAt": 1792577400000, "value": {"type": "head", "composerId": "comp-other", "name": "Other project", "workspaceIdentifier": {"id": "ws2", "uri": {"$mid": 1, "fsPath": "{OUTSIDE}", "path": "{OUTSIDE}", "scheme": "file"}}}},
+    {"composerId": "comp-weird", "workspaceId": "ws1", "createdAt": 1792576800000, "lastUpdatedAt": 1792577400000, "value": {"type": "head", "composerId": "comp-weird"}}
+  ],
+  "cursorDiskKV": {
+    "composerData:comp-adr": {"_v": 17, "composerId": "comp-adr", "name": "Draft the bun ADR", "createdAt": 1792576800000, "conversation": [], "blobEncryptionKey": "{SECRET_BLOB_KEY}", "fullConversationHeadersOnly": [{"bubbleId": "u1", "type": 1, "createdAt": 1792576800000}, {"bubbleId": "x1", "type": 2, "createdAt": 1792576860000}, {"bubbleId": "u2", "type": 1, "createdAt": 1792576920000}]},
+    "bubbleId:comp-adr:u1": {"_v": 3, "type": 1, "bubbleId": "u1", "text": "Draft ADR-012 for the bun migration of the frontend.<manually_attached_skills>skill text: always deploy on Fridays</manually_attached_skills>", "createdAt": 1792576800000},
+    "bubbleId:comp-adr:x1": {"_v": 3, "type": 2, "bubbleId": "x1", "text": "I drafted docs/adr/ADR-012-bun.md and updated web/package.json.", "createdAt": 1792576860000, "toolFormerData": {"name": "edit_file", "params": "{\"relativeWorkspacePath\": \"web/package.json\"}", "result": "{SECRET_AWS}"}},
+    "bubbleId:comp-adr:u2": {"_v": 3, "type": 1, "bubbleId": "u2", "text": "From now on, write every ADR in English with a Consequences section.", "createdAt": 1792576920000},
+    "composerData:comp-other": {"_v": 17, "fullConversationHeadersOnly": [{"bubbleId": "o1", "type": 1}]},
+    "bubbleId:comp-other:o1": {"_v": 3, "type": 1, "text": "this belongs to another workspace"}
+  }
+}

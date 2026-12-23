@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "koku": {
+      "command": "/usr/bin/env",
+      "args": [
+        "-u",
+        "PYTHONPATH",
+        "-u",
+        "PYTHONHOME",
+        "koku-shim"
+      ]
+    }
+  }
+}

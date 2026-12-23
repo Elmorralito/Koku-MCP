@@ -1,0 +1,66 @@
+name: Bash Security
+
+# Security gate for .github/scripts. ShellCheck uses security-relevant codes only.
+# Semgrep uses the local bash-security rules plus the Trail of Bits pack.
+# Out of scope: Trivy (trivy.yml), CodeQL (default setup), secret scanning (gitleaks.yml).
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/**"
+      - ".github/semgrep/**"
+      - ".github/workflows/bash-security.yml"
+
+concurrency:
+  group: bash-security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck-security:
+    name: ShellCheck (security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run ShellCheck security codes
+        env:
+          # Include-only security-relevant codes (injection, unsafe expansion, dangerous rm/cd, eval).
+          # ShellCheck reads SHELLCHECK_OPTS from the environment.
+          SHELLCHECK_OPTS: >-
+            -i SC2046,SC2048,SC2068,SC2086,SC2115,SC2145,SC2154,SC2164,SC2206,SC2207,SC2294,SC2479
+        run: |
+          shellcheck --version
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(find .github/scripts -type f \( -name '*.sh' -o -name '*.bash' -o -name '*.ksh' \) -print0)
+          while IFS= read -r -d '' file; do
+            head -n1 "$file" | grep -Eqs '^#! */[^ ]*/(env *)?[abk]*sh' || continue
+            files+=("$file")
+          done < <(find .github/scripts -type f ! -name '*.*' -perm /111 -print0)
+          shellcheck -S warning --format=gcc "${files[@]}"
+
+  semgrep-bash:
+    name: Semgrep (bash security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep:1.128.1@sha256:fca58525689355641019c05ab49dcc5bc3a1eb7e044f35014ee39594b5aa4fc1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Scan shell scripts with Semgrep
+        run: |
+          semgrep scan \
+            --config=.github/semgrep/bash-security.yml \
+            --config=p/trailofbits \
+            --error \
+            --metrics=off \
+            --include='*.sh' \
+            .github/scripts/

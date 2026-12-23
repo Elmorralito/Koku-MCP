@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-19T19:40:00Z",
+  "title": "Design System: koku review pages",
+  "extensions": {
+    "colorMeta": {
+      "harbor-blue": {
+        "role": "primary",
+        "displayName": "Harbor Blue",
+        "canonical": "#0b5cad",
+        "tonalRamp": [
+          "#021128",
+          "#002a57",
+          "#014688",
+          "#1b65b5",
+          "#3f86d9",
+          "#6ca8f3",
+          "#9ecbff",
+          "#d4eeff"
+        ]
+      },
+      "ember-rust": {
+        "role": "secondary",
+        "displayName": "Ember Rust",
+        "canonical": "#9a3412",
+        "tonalRamp": [
+          "#230802",
+          "#4e1503",
+          "#7b270a",
+          "#a54021",
+          "#ca6142",
+          "#e7896d",
+          "#fcb49e",
+          "#ffe0d4"
+        ]
+      },
+      "ok-green": {
+        "role": "secondary",
+        "displayName": "Ok Green",
+        "canonical": "#166534",
+        "tonalRamp": [
+          "#041609",
+          "#083419",
+          "#15552c",
+          "#2d7644",
+          "#4f9763",
+          "#79b688",
+          "#a8d5b2",
+          "#daf3df"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1d232b",
+        "tonalRamp": [
+          "#101214",
+          "#272b31",
+          "#42474f",
+          "#5e656f",
+          "#7e858f",
+          "#9fa6af",
+          "#c3c8cf",
+          "#e8ebef"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#5d6670",
+        "tonalRamp": [
+          "#0f1215",
+          "#272c31",
+          "#404850",
+          "#5d6670",
+          "#7c8690",
+          "#9ea6b0",
+          "#c2c8d0",
+          "#e8ecf0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#d9dee3",
+        "tonalRamp": [
+          "#111213",
+          "#292b2e",
+          "#44474b",
+          "#61656a",
+          "#808589",
+          "#a2a6aa",
+          "#c5c8cb",
+          "#e9ebed"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f7f8fa",
+        "tonalRamp": [
+          "#111212",
+          "#2a2b2c",
+          "#464748",
+          "#646566",
+          "#838486",
+          "#a5a5a7",
+          "#c7c8c9",
+          "#ebebec"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#121212",
+          "#2b2b2b",
+          "#474747",
+          "#656565",
+          "#848484",
+          "#a5a5a5",
+          "#c8c8c8",
+          "#ebebeb"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Page name in the header; section headings (Questions, History) at the same size."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Card and statement text; pre-wrapped for quoted lines."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, input labels, hints."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Trust, dates, and the reason line under each question; tabular numerals, no uppercase."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-tooltip",
+        "value": "0 2px 8px rgba(0,0,0,0.15)",
+        "purpose": "Explorer hover tooltip only; floats over the canvas."
+      },
+      {
+        "name": "focus-ring",
+        "value": "inset 0 0 0 2px #0b5cad",
+        "purpose": "Canvas keyboard focus indicator, not depth."
+      }
+    ],
+    "motion": [
+      {
+        "name": "button-press",
+        "value": "background-color, border-color, transform 120ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "Tactile hover and pressed states; removed under reduced motion."
+      },
+      {
+        "name": "offline-dim",
+        "value": "opacity 200ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "The main area dims when the server is gone."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "teach-collapse",
+        "value": "900px"
+      },
+      {
+        "name": "explore-collapse",
+        "value": "1000px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action on a page or in a draft panel.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Approve</button>",
+      "css": ".ds-btn-primary { font: inherit; font-size: 0.92rem; border-radius: 6px; padding: 0.35rem 0.75rem; cursor: pointer; transition: background-color .12s cubic-bezier(.16,1,.3,1), border-color .12s cubic-bezier(.16,1,.3,1), transform .12s cubic-bezier(.16,1,.3,1); background: #0b5cad; color: #ffffff; border: 1px solid #0b5cad; font-weight: 600; } .ds-btn-primary:hover, .ds-btn-primary:active { background: #084a8c; border-color: #084a8c; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid #0b5cad; outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Secondary actions on cards: Add context, Not true, Yes.",
+      "html": "<button class=\"ds-btn\" type=\"button\">Add context</button>",
+      "css": ".ds-btn { font: inherit; font-size: 0.92rem; border-radius: 6px; padding: 0.35rem 0.75rem; cursor: pointer; transition: background-color .12s cubic-bezier(.16,1,.3,1), border-color .12s cubic-bezier(.16,1,.3,1), transform .12s cubic-bezier(.16,1,.3,1); background: #ffffff; color: #1d232b; border: 1px solid #d9dee3; } .ds-btn:hover { border-color: #0b5cad; background: color-mix(in srgb, #0b5cad 7%, #ffffff); } .ds-btn:active { transform: translateY(1px); background: color-mix(in srgb, #0b5cad 15%, #ffffff); } .ds-btn:focus-visible { outline: 2px solid #0b5cad; outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Low-emphasis action such as Discard; no border, muted text.",
+      "html": "<button class=\"ds-btn-quiet\" type=\"button\">Discard</button>",
+      "css": ".ds-btn-quiet { font: inherit; font-size: 0.92rem; border-radius: 6px; padding: 0.35rem 0.75rem; cursor: pointer; transition: background-color .12s cubic-bezier(.16,1,.3,1), border-color .12s cubic-bezier(.16,1,.3,1), transform .12s cubic-bezier(.16,1,.3,1); background: transparent; color: #5d6670; border: 1px solid transparent; } .ds-btn-quiet:hover { color: #1d232b; } .ds-btn-quiet:active { transform: translateY(1px); background: color-mix(in srgb, #0b5cad 15%, #ffffff); } .ds-btn-quiet:focus-visible { outline: 2px solid #0b5cad; outline-offset: 2px; }"
+    },
+    {
+      "name": "Question Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "One question: the question first, the reason line under it, the quoted note in a Paper inset, then the actions with Discard at the end.",
+      "html": "<article class=\"ds-card\"><h3 class=\"ds-card-question\">koku worked out this note and is not sure it is right. Is it true?</h3><p class=\"ds-card-reason\">Asked because: <b>low trust</b></p><div class=\"ds-node\"><div class=\"ds-node-text\">The team picked yarn.</div><div class=\"ds-meta\">decision · active · trust 36%</div></div><div class=\"ds-row\"><button class=\"ds-btn\" type=\"button\">yes, keep it</button><button class=\"ds-btn\" type=\"button\">add context</button><button class=\"ds-btn-quiet\" type=\"button\">discard</button></div></article>",
+      "css": ".ds-card { background: #ffffff; border: 1px solid #d9dee3; border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; color: #1d232b; font: 15px/1.45 system-ui, sans-serif; } .ds-card-question { font-size: 1rem; font-weight: 600; margin: 0; text-wrap: pretty; } .ds-card-reason { margin: 0.2rem 0 0.75rem; font-size: 0.8rem; color: #5d6670; } .ds-card-reason b { color: #1d232b; font-weight: 600; } .ds-node { background: #f7f8fa; border-radius: 6px; padding: 0.65rem 0.8rem; margin: 0.5rem 0; } .ds-node-text { white-space: pre-wrap; max-width: 72ch; } .ds-meta { margin-top: 0.3rem; color: #5d6670; font-size: 0.8rem; font-variant-numeric: tabular-nums; } .ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; } .ds-row .ds-btn-quiet:last-child { margin-left: auto; } .ds-btn { font: inherit; font-size: 0.92rem; border-radius: 6px; padding: 0.35rem 0.75rem; cursor: pointer; transition: background-color .12s cubic-bezier(.16,1,.3,1), border-color .12s cubic-bezier(.16,1,.3,1), transform .12s cubic-bezier(.16,1,.3,1); background: #ffffff; color: #1d232b; border: 1px solid #d9dee3; } .ds-btn-quiet { font: inherit; font-size: 0.92rem; border-radius: 6px; padding: 0.35rem 0.75rem; cursor: pointer; transition: background-color .12s cubic-bezier(.16,1,.3,1), border-color .12s cubic-bezier(.16,1,.3,1), transform .12s cubic-bezier(.16,1,.3,1); background: transparent; color: #5d6670; border: 1px solid transparent; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Free text for add-context and add-insight drafts; 280-character limit on insights.",
+      "html": "<label class=\"ds-label\" for=\"ds-in\">Your words</label><textarea id=\"ds-in\" class=\"ds-input\" rows=\"3\" maxlength=\"280\"></textarea>",
+      "css": ".ds-label { display: block; margin: 0.75rem 0 0.25rem; font-size: 0.85rem; color: #5d6670; font-family: system-ui, sans-serif; } .ds-input { font: inherit; width: 100%; padding: 0.45rem 0.55rem; border: 1px solid #d9dee3; border-radius: 6px; background: #f7f8fa; color: #1d232b; box-sizing: border-box; resize: vertical; caret-color: #0b5cad; } .ds-input:focus-visible { outline: 2px solid #0b5cad; outline-offset: 0; border-color: #0b5cad; }"
+    },
+    {
+      "name": "Analysis Note",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Explains the context behind a question: what koku read and what each answer will do. A 7% Harbor Blue tint panel; the turns in a Card-filled quote block; a trust dot that is Ok Green at 70% or more.",
+      "html": "<div class=\"ds-analysis\"><p class=\"ds-explain\"><span class=\"ds-lead\">What koku read.</span> The words come from your own message.</p><p class=\"ds-basis\">Based on this turn:</p><ol class=\"ds-quoted\"><li>user: The team picked yarn.</li></ol><p class=\"ds-trust\"><span class=\"ds-dot ds-dot-ok\"></span>Trust is 72% for now. It was seen in 1 session.</p><p class=\"ds-small\">Yes makes it yours and raises trust to 95%.</p></div>",
+      "css": ".ds-analysis { margin: 0.75rem 0 0; padding: 0.6rem 0.75rem 0.65rem; border-radius: 6px; background: color-mix(in srgb, #0b5cad 7%, #ffffff); font: 0.88rem/1.45 system-ui, sans-serif; color: #1d232b; } .ds-lead { font-weight: 600; } .ds-analysis p { margin: 0.2rem 0; } .ds-basis { font-weight: 600; margin-top: 0.45rem !important; } .ds-quoted { list-style: decimal; margin: 0.3rem 0 0.4rem; padding: 0.3rem 0.5rem 0.3rem 1.6rem; background: #ffffff; border: 1px solid #d9dee3; border-radius: 6px; color: #5d6670; } .ds-quoted li { margin: 0.2rem 0; color: #5d6670; white-space: pre-wrap; } .ds-trust { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; margin-top: 0.45rem !important; } .ds-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #5d6670; } .ds-dot-ok { background: #166534; } .ds-small { color: #5d6670; font-size: 0.82rem; }"
+    },
+    {
+      "name": "History",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "A disclosure. The summary stays put. The list scrolls inside a capped height, grouped by day. Each row leads with the decision: Kept in Ok Green, Hidden and Forgotten in Ember Rust, Discarded in Muted.",
+      "html": "<details class=\"ds-fold\" open><summary><h2>History</h2><span class=\"ds-meta\">4 pending · 12 answered</span></summary><ol class=\"ds-history\"><li><b>annotate</b> <code>PT-1</code></li></ol></details>",
+      "css": ".ds-fold > summary { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; list-style: none; font: 15px/1.45 system-ui, sans-serif; } .ds-fold > summary::-webkit-details-marker { display: none; } .ds-fold > summary::before { content: ''; width: 0.4rem; height: 0.4rem; border-right: 1.5px solid #5d6670; border-bottom: 1.5px solid #5d6670; transform: translateY(0.06rem) rotate(45deg); } .ds-fold > summary h2 { margin: 0; font-size: 1.1rem; } .ds-fold .ds-meta { margin-left: auto; color: #5d6670; font-size: 0.8rem; font-variant-numeric: tabular-nums; } .ds-history { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; max-height: min(36rem, calc(100dvh - 8.5rem)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5d6670 transparent; } .ds-history li { padding: 0.5rem 0; border-bottom: 1px solid #d9dee3; }"
+    },
+    {
+      "name": "Agent demo",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "One read-only agent turn on the live graph, on both review pages. The agent's step is a card. The graph's reply uses the 7% Harbor Blue tint. Trust at 70% or more is Ok Green.",
+      "html": "<section class=\"ds-demo\"><h2>How an agent uses this</h2><ol><li class=\"ds-agent\"><b>Agent</b><p>I was asked why, so I search before I answer.</p><p><code>ctx_search</code></p></li><li class=\"ds-graph\"><b>Graph</b><p>SUFFICIENT</p></li></ol></section>",
+      "css": ".ds-demo { background: #ffffff; border: 1px solid #d9dee3; border-radius: 8px; padding: 1rem; font: 15px/1.45 system-ui, sans-serif; color: #1d232b; } .ds-demo ol { list-style: none; padding: 0; } .ds-demo li { border: 1px solid #d9dee3; border-radius: 6px; padding: 0.55rem 0.7rem; margin-top: 0.55rem; } .ds-graph { background: color-mix(in srgb, #0b5cad 7%, #ffffff); border-color: transparent; }"
+    },
+    {
+      "name": "Header Status",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Connection state in the header: Ok Green dot while live, Muted while loading, Ember Rust dot and text when an action failed or the server is gone.",
+      "html": "<p class=\"ds-status\">1 question on this topic</p> <p class=\"ds-status ds-status-off\">Disconnected — the server stopped. Run koku teach --ui again.</p>",
+      "css": ".ds-status { display: flex; align-items: center; gap: 0.45rem; margin: 0.25rem 0; font: 0.85rem/1.45 system-ui, sans-serif; color: #5d6670; } .ds-status::before { content: ''; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #166534; } .ds-status-off { color: #9a3412; } .ds-status-off::before { background: #9a3412; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Working Desk",
+    "overview": "The two pages are an engineer's tool for checking what koku has on record. They are dense enough to scan a list of questions and calm enough to read one answer at a time. Nothing decorates the surface. Every line, border, and color exists to show what a statement is, where it came from, and how much to trust it. The voice is calm and exact. Spacing is generous at the card level and tight inside a card. The system is light by default and follows the operating system's dark setting with the same structure and roles.",
+    "keyCharacteristics": [
+      "Flat surfaces with 1px hairline borders; depth comes from tonal fills, not shadows.",
+      "One accent, used for the primary action, links, focus rings, text selection, and the tint of the analysis reading panel and the graph's reply in the agent demo.",
+      "System UI type, with monospace only for ids and commands; quiet, small labels.",
+      "Every card is a self-contained question with its own meta line and actions."
+    ],
+    "rules": [
+      {
+        "name": "The One Action Rule",
+        "body": "Harbor Blue is the only primary button. Cards use the default and quiet buttons, so the next step stands out.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ember Means Stop Rule",
+        "body": "Ember Rust is reserved for errors, for text a change removes, and for a cost the person must confirm before it runs.",
+        "section": "colors"
+      },
+      {
+        "name": "The Small Print Rule",
+        "body": "Meta text and hints are always Muted, never Ink. The eye should land on the question first.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Surfaces are flat at rest. A shadow appears only when something floats above the page.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Harbor Blue for the primary action and as the tint of the analysis reading panel and the graph's reply in the agent demo. Never for decoration anywhere else.",
+      "Do keep meta text in Muted and the question in Ink.",
+      "Do explain a question in the analysis note before asking for a decision.",
+      "Do keep depth flat; separate surfaces with a Line border or a fill change."
+    ],
+    "donts": [
+      "Don't use Ember Rust for anything other than an error, a removal, or a cost the person must confirm.",
+      "Don't add a shadow to a card, button, or panel at rest.",
+      "Don't load a web font; the pages use the system interface font.",
+      "Don't add a second accent color."
+    ]
+  }
+}

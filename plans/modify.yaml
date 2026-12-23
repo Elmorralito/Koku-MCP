@@ -1,0 +1,19 @@
+# Before editing code (docs/archive/v1/18, 04 §12). Loaded by koku.retrieval.specs; steps run in
+# koku.retrieval.plans (ADR-013). Seeds: what the anchor contains, then what links to it with
+# implemented_in (a document that cites the file, ADR-039) with the rest of its section
+# (ADR-040), then the concepts its name states (ADR-033).
+plan: modify
+version: 6
+inputs: {anchor: required}
+seed: [anchor_lookup: contains, anchor_lookup: implemented_in]
+expand:
+  edges: [about, supersedes, conflicts_with]
+  types: [rule, constraint, decision]
+  depth: 2
+# cited_min_trust: a statement that cites the file, and the others of its section, may be an
+# unconfirmed model reading (trust 0.4); the pack says so (ADR-040).
+filter: {status: [active], min_trust: 0.5, cited_min_trust: 0.4}
+budget: 800
+pack: {max_nodes: 8, dedup: false}
+# ADR-009 owns these numbers; the loader rejects a file that disagrees.
+sufficiency: {coverage: 1.0, mining_completeness: 1.0, open_conflicts: 0, stale_on_rules: 0, needs_evidence: false}
