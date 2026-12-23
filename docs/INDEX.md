@@ -1,9 +1,7 @@
-# [AI-DRAFT] koku — Design Package Index
+# Koku — Design Package Index
 
-*v2 (second brain) is current; v1 (build cache of business context) is archived unchanged under
-`archive/v1/` and still applies wherever v2 does not say otherwise. All documents await human
-review. Paths below are relative to this `docs/` directory. Code comments written before v2 cite
-`docs/v1/...`; those files now live under `docs/archive/v1/...`.*
+*v2 (second brain) is current; legacy v1 docs were removed during M0. Paths below are relative to
+this `docs/` directory.*
 
 ## v2 documents (`v2/`)
 

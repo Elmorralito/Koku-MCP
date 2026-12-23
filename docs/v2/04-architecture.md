@@ -21,7 +21,7 @@ heavy; a CLI; hooks that never block.*
 │     vector/    embed.py (Embedder protocol, hashing encoder) · index  │
 │     pointers/  rules.py (T0) · generator.py (budget, tiers)           │
 │     mining/    embedder_bge.py · pointer_model.py (model clients only │
-│                live here, docs/archive/v1/25)                                 │
+│                live here)                                             │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -56,7 +56,7 @@ Every query uses the file's one connection, so a write made inside a caller's
 block, which joins an open one rather than nesting, and `on_commit` callbacks fire once, after
 the outermost commit.
 
-Module rules (docs/archive/v1/25, unchanged and enforced by ruff TID251 plus an AST test):
+Module rules (enforced by ruff TID251 plus an AST test):
 - `shim/` imports only `engine.client`, `engine.paths`, `engine.errors` and the MCP SDK.
 - Model clients (Claude Code and Cursor CLIs, sentence-transformers) live in `mining/` only;
   koku runs no generative model itself (ADR-064).

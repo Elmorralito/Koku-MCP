@@ -1,11 +1,6 @@
 # [AI-DRAFT] 00 — Status review: v1 as built, and v2 as delivered
 
-*2026-11-12. Two parts: §1–§6 audit v1 at commit `c126d27` (read-only, before any v2 change).
-§7–§9 record what the v2 "second brain" refactor delivered on branch
-`claude/second-brain-87f8ac`, the new test results and the live eval. v1 documents moved to
-`docs/archive/v1/`; `path:line` citations of v1 docs below use the archived location.
-Code-comment citations of `docs/v1/...` inside `src/` were left as written and resolve under
-`docs/archive/v1/`.*
+*Historical v2 status review. Legacy v1 docs referenced below were removed during M0.*
 
 ## 1. Summary (v1 at `c126d27`)
 
