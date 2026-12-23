@@ -24,7 +24,8 @@ def socket_answers(path: Path) -> bool:
     """True when something accepts connections on ``path``."""
     if not path.exists():
         return False
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+    af_unix: int = getattr(socket, "AF_UNIX", 1)
+    with socket.socket(af_unix, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.5)
         try:
             probe.connect(str(path))

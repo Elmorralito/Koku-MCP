@@ -401,9 +401,7 @@ def _me(client: Client, parsed: argparse.Namespace) -> int:
         sys.stdout.write(f"me: forgot {value}\n")
     else:
         if not parsed.yes:
-            sys.stderr.write(
-                "koku: me wipe deletes every fact and the key; run again with --yes\n"
-            )
+            sys.stderr.write("koku: me wipe deletes every fact and the key; run again with --yes\n")
             return 2
         sys.stdout.write("me: wiped\n" if client.me_wipe().get("wiped") else "me: not created\n")
     return 0

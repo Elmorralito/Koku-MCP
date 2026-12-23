@@ -322,7 +322,7 @@ class MemoryStore:
             pending[turn.id] = fresh[-1]
             added += 1
         # One multi-row INSERT per chunk: a statement per turn was the slowest part of ingest
-        #.
+        # .
         for start in range(0, len(fresh), _INSERT_ROWS):
             chunk = fresh[start : start + _INSERT_ROWS]
             values = ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"] * len(chunk))

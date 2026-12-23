@@ -40,7 +40,8 @@ class EngineServer:
         self._stop = threading.Event()
         self._pollers = threading.BoundedSemaphore(MAX_POLLERS)
         self._busy = threading.BoundedSemaphore(1)
-        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        af_unix: int = getattr(socket, "AF_UNIX", 1)
+        self._sock = socket.socket(af_unix, socket.SOCK_STREAM)
         if path.exists():
             path.unlink()
         path.parent.mkdir(parents=True, exist_ok=True)
