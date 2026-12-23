@@ -15,8 +15,7 @@ from dataclasses import dataclass
 
 from koku.contracts.providers import Locality, ProviderCaps, SynthesisProvider
 from koku.model.enums import Sensitivity
-
-_REMOTE_ALLOWED: frozenset[Sensitivity] = frozenset({Sensitivity.PUBLIC, Sensitivity.INTERNAL})
+from koku.security import policy
 
 
 class MembraneError(PermissionError):
@@ -40,16 +39,16 @@ class BudgetGuard:
 
 
 def check_locality(caps: ProviderCaps, sensitivity: Sensitivity, *, remote_enabled: bool) -> None:
-    """Enforce ``Locality x Sensitivity`` before invoking any plugin."""
-    if sensitivity is Sensitivity.SEALED:
+    """Enforce ``Locality x Sensitivity`` via the central :mod:`koku.security.policy`."""
+    if not policy.recallable(sensitivity):
         raise MembraneError("KOKU-MEM-001", "sealed content may never enter a provider")
     if caps.locality is Locality.REMOTE_NETWORK:
-        if not remote_enabled:
-            raise MembraneError("KOKU-MEM-002", "remote provider calls require explicit --remote")
-        if sensitivity not in _REMOTE_ALLOWED:
+        decision = policy.remote(sensitivity, remote_enabled=remote_enabled)
+        if not decision.allowed:
+            code = "KOKU-MEM-002" if not remote_enabled else "KOKU-MEM-001"
             raise MembraneError(
-                "KOKU-MEM-001",
-                f"sensitivity={sensitivity.value} cannot cross REMOTE_NETWORK boundary",
+                code,
+                f"sensitivity={sensitivity.value} denied across REMOTE_NETWORK ({decision.code})",
             )
 
 
