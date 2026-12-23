@@ -191,9 +191,7 @@ def pack_federated(
             keyword_rank=c.keyword_rank,
             vector_rank=c.vector_rank,
             ce_prob=(
-                ce_scores[c.urn]
-                if ce_scores is not None and c.urn in ce_scores
-                else c.ce_prob
+                ce_scores[c.urn] if ce_scores is not None and c.urn in ce_scores else c.ce_prob
             ),
             canonical_urn=c.canonical_urn,
         )

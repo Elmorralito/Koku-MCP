@@ -224,7 +224,7 @@ def _windows_cmd(command: Sequence[str], variables: Mapping[str, str]) -> str:
     lines = ["@echo off"]
     for name, value in variables.items():
         lines.append(f'set "{name}={value}"')
-    lines.append(f"start \"\" /B {' '.join(_quoted(part) for part in command)}")
+    lines.append(f'start "" /B {" ".join(_quoted(part) for part in command)}')
     return "\r\n".join(lines) + "\r\n"
 
 
