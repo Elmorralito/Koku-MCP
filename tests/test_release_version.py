@@ -178,7 +178,10 @@ def test_set_leaves_both_files_alone_when_it_fails(root: Path) -> None:
     pyproject = root / "pyproject.toml"
     package = root / "package.json"
     original = pyproject.read_text("utf-8")
-    pyproject.write_text('version = "9.9.9"\n\n' + original.replace('version = "', 'version="', 1), "utf-8")
+    pyproject.write_text(
+        'version = "9.9.9"\n\n' + original.replace('version = "', 'version="', 1),
+        "utf-8",
+    )
     before = (pyproject.read_text("utf-8"), package.read_text("utf-8"))
     with pytest.raises(rv.ReleaseError, match=r"not \[project\]\.version"):
         rv.set_version(rv.Version(0, 3, 0), root)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
+import os
 import stat
 from collections.abc import Iterator
 from datetime import timedelta
