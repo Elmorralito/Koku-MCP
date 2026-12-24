@@ -158,7 +158,7 @@ def build_server(client: Client) -> MCPServer:  # noqa: PLR0915 (one closure per
     ) -> dict[str, object]:
         """Run a define, why or modify plan against the environment for this directory.
 
-        Examples: ``{"intent": "define", "term": "Change Order"}``;
+        Examples: ``{"intent": "define", "term": "Purchase Order"}``;
         ``{"intent": "why", "query": "second approver over 5000"}``. ``sealed="me"`` adds what
         the user told koku about themselves (their ``me`` facts) for a question about "my"
         or "I"; without it a pack only says that such facts exist. When a term has several meanings,

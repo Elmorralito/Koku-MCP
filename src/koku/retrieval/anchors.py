@@ -1,6 +1,6 @@
 """Concepts a code anchor names, found from its identifiers (ADR-033).
 
-A function called ``approve_change_order`` states the concept *Change Order* in its name, in
+A function called ``approve_purchase_order`` states the concept *Purchase Order* in its name, in
 any language the code is written in. ``modify`` uses that to reach the rules about the concept
 before an ``implemented_in`` edge exists (extension group 4). Nothing here reads code bodies
 or statement text; it compares identifier words with the names and aliases of the stored
@@ -26,7 +26,7 @@ _WORDS = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 def identifier_words(name: str) -> list[str]:
-    """The folded words of an identifier: ``approveChangeOrders`` is approve, change, order."""
+    """The folded words of an identifier: ``approvePurchaseOrders`` is approve, purchase, order."""
     words: list[str] = []
     for chunk in _WORDS.findall(name):
         for part in _CAMEL.split(chunk):
@@ -44,7 +44,7 @@ def anchor_concepts(
     The words come from the file name and from each ``.``-separated part of ``symbol``; for an
     anchor on a whole file, ``members`` are the names of the symbols the file defines (ADR-046). A
     concept whose matched words are inside a longer matched concept's words is dropped, so
-    *Change Order* wins over *Order*. Root concepts never match. Longest match first.
+    *Purchase Order* wins over *Order*. Root concepts never match. Longest match first.
     """
     sources = [identifier_words(PurePosixPath(path).stem)]
     sources += [identifier_words(part) for part in symbol.split(".") if part]
