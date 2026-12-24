@@ -41,6 +41,26 @@ EVENT_TYPES = frozenset(
         "nodes.unlinked",
         "contradiction.kept",
         "teach.undone",
+        # 3-tier vaults, orchestration, interactive authz & telemetry (M1-M3): ids/counts only.
+        "vault.registered",
+        "vault.workspace_bound",
+        "workspace.activated",
+        "node.promoted",
+        "node.overridden",
+        "card.updated",
+        "orch.project_created",
+        "orch.stage_updated",
+        "orch.item_synced",
+        "orch.step_updated",
+        "orch.step_claimed",
+        "orch.lease_expired",
+        "orch.handoff_recorded",
+        "orch.plan_proposed",
+        "authz.requested",
+        "authz.resolved",
+        "authz.grant_revoked",
+        "connector.synced",
+        "metrics.updated",
     }
 )
 

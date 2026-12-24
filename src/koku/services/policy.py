@@ -35,7 +35,7 @@ from pathlib import Path
 
 from koku.mining.secrets import looks_like_secret
 from koku.redact.redactor import Redactor, for_home
-from koku.security import policy
+from koku.security import fs_acl, policy
 from koku.security.policy import TALLY, Decision, Gate
 
 #: The audit file, one JSON object per line, below the engine's data folder.
@@ -120,14 +120,10 @@ class PolicyService:
             )
             for (d, g, lb, o, c), n in sorted(merged.items())
         ]
-        folder = path.parent
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        folder.chmod(0o700)  # mkdir leaves a folder that already exists as it was
+        fs_acl.ensure_private_dir(path.parent)
         spare = path.with_name(path.name + ".tmp")
         spare.unlink(missing_ok=True)
-        # O_EXCL and O_NOFOLLOW: never write through a file or link someone left there.
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        with os.fdopen(os.open(spare, flags, 0o600), "w", encoding="utf-8") as handle:
+        with os.fdopen(fs_acl.open_private_exclusive(spare), "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
         os.replace(spare, path)
 

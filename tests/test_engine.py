@@ -392,8 +392,8 @@ def test_models_only_through_the_three_clis(monkeypatch: pytest.MonkeyPatch) -> 
     for path in SRC.rglob("*.py"):  # no model SDK or model API anywhere, mining/ included
         assert not [n for n in _imports(path) if n.startswith(MODEL_SDKS)], path
         assert not [h for h in MODEL_HOSTS if h in path.read_text("utf-8")], path
-    assert PROVIDERS == ("claude", "cursor", "copilot")
-    assert {"claude", "cursor-agent", "copilot"} == cli_provider.MODEL_CLIS
+    assert PROVIDERS == ("claude", "cursor", "copilot", "gemini")
+    assert {"claude", "cursor-agent", "copilot", "gemini"} == cli_provider.MODEL_CLIS
     with pytest.raises(MiningError, match="CTX-MIN-041"):
         make_provider("ollama", "llama3", sensitivity=Sensitivity.INTERNAL)
     for binary in ("ollama", "/usr/local/bin/openai", "python3", "llm"):
@@ -425,6 +425,17 @@ def test_models_only_through_the_three_clis(monkeypatch: pytest.MonkeyPatch) -> 
     assert not any("episode text" in arg for arg in argv)  # the prompt is never in argv
     assert stdin is not None
     assert "episode text" in stdin
+
+    gclient = cli_provider.GeminiCliClient(workdir=Path("/tmp"))
+    ganswer = gclient.chat(
+        gclient.pin("gemini-2.5-flash"), "system", "gemini episode", {}, remote_enabled=True
+    )
+    assert ganswer == "the answer"
+    gargv, gstdin = seen[-1]
+    assert gargv[0] == "gemini"
+    assert not any("gemini episode" in arg for arg in gargv)
+    assert gstdin is not None
+    assert "gemini episode" in gstdin
 
 
 #: Model SDKs by distribution name (pip and npm), for the dependency scan below.

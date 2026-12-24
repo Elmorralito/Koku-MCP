@@ -1,7 +1,7 @@
 # [AI-DRAFT] ADR-066: Models only through the Claude Code, Cursor or Copilot CLI; no other model or agent
 
-**Status:** Accepted (owner, 2026-11-12). Extends ADR-064 (adds the GitHub Copilot CLI) and makes
-it a hard guardrail.
+**Status:** Superseded by `ADR-073-policy-enveloped-plugin-contract.md` (originally accepted
+2026-11-12; extended ADR-064 with the GitHub Copilot CLI).
 
 ## Decision
 - Every model call koku makes, and every model call an agent working on this repository makes,

@@ -10,7 +10,8 @@ them. Errors carry codes only.
 
 from __future__ import annotations
 
-from collections import OrderedDict
+import threading
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
@@ -54,7 +55,9 @@ class EnvironmentHandles:
         self.keys = keys
         self.events = events
         self.watcher = Watcher()
+        self._open_lock = threading.RLock()
         self._open: OrderedDict[str, _Held] = OrderedDict()
+        self._in_use: Counter[str] = Counter()
         try:
             master = keys.get_or_create("registry")
             self.registry, self.keyfile = vault.open_registry(self.data_dir, master)
@@ -99,12 +102,57 @@ class EnvironmentHandles:
 
     def with_env(self, env_id: str, fn: Callable[[EnvironmentFile], _T]) -> _T:
         """Run ``fn`` on ``env_id``'s open file; a storage error closes it for a clean reopen."""
-        env = self._handle(self.require(env_id))
+        record = self.require(env_id)
+        with self._open_lock:
+            env = self._handle(record)
+            self._in_use[env_id] += 1
         try:
             return fn(env)
         except (StorageError, duckdb.Error):
             self.release(env_id)
             raise
+        finally:
+            with self._open_lock:
+                self._in_use[env_id] = max(0, self._in_use[env_id] - 1)
+
+    def with_vault(self, vault_id: str, fn: Callable[[EnvironmentFile], _T]) -> _T:
+        """Run ``fn`` on a 3-tier vault (``brain``, ``workspace``, or ``project``) without ATTACH.
+
+        Falls back to :meth:`with_env` when ``vault_id`` is a legacy environment id.
+        """
+        vault = self.registry.get_vault(vault_id)
+        if vault is None:
+            return self.with_env(vault_id, fn)
+        path = self.data_dir / vault.file_name
+        with self._open_lock:
+            env = self._open_file(vault.vault_id, path, vault.data_key)
+            self._in_use[vault.vault_id] += 1
+        try:
+            return fn(env)
+        except (StorageError, duckdb.Error):
+            self.release(vault.vault_id)
+            raise
+        finally:
+            with self._open_lock:
+                self._in_use[vault.vault_id] = max(0, self._in_use[vault.vault_id] - 1)
+
+    def vault_chain(self, env_id: str, *, include_global: bool = True) -> list[tuple[str, str]]:
+        """Ordered ``(scope, vault_id)`` chain for Python-side federated recall.
+
+        Always starts with ``("project", env_id)``, followed by its bound ``workspace`` (if any),
+        and ``("global", "brain")`` when registered and ``include_global`` is True.
+        """
+        chain: list[tuple[str, str]] = [("project", env_id)]
+        vault = self.registry.get_vault(env_id)
+        if vault is not None and vault.parent_ws_id:
+            ws = self.registry.get_vault(vault.parent_ws_id)
+            if ws is not None and ws.status == "active":
+                chain.append(("workspace", ws.vault_id))
+        if include_global and env_id != "brain":
+            global_brain = self.registry.get_vault("brain")
+            if global_brain is not None and global_brain.status == "active":
+                chain.append(("global", global_brain.vault_id))
+        return chain
 
     def _handle(self, record: EnvironmentRecord) -> EnvironmentFile:
         """The open file for ``record``: kept between calls, reopened when its file or key moves.
@@ -112,29 +160,41 @@ class EnvironmentHandles:
         A search index another DuckDB version built is rebuilt when the file is opened, which
         ``warm`` does for every environment at start; until then searches use the scan.
         """
-        path = self.environments_dir / record.file_name
-        held = self._open.get(record.env_id)
-        if held is not None and held.path == path and held.key == record.data_key:
-            self._open.move_to_end(record.env_id)
-            return held.env
-        self.release(record.env_id)
-        try:
-            env = EnvironmentFile.open(path, record.data_key)
-        except EnvironmentLockedError:
-            raise EngineError("CTX-KEY-001") from None
-        except StorageError:
-            raise EngineError("CTX-ENV-001") from None
-        self._open[record.env_id] = _Held(path, record.data_key, env)
-        if env.fts_current() is False or env.fts_behind():
-            with suppress(duckdb.Error):
-                env.rebuild_fts()
-        while len(self._open) > OPEN_FILES:
-            self.release(next(iter(self._open)))
-        return env
+        return self._open_file(
+            record.env_id, self.environments_dir / record.file_name, record.data_key
+        )
+
+    def _open_file(self, key_id: str, path: Path, data_key: DataKey) -> EnvironmentFile:
+        with self._open_lock:
+            held = self._open.get(key_id)
+            if held is not None and held.path == path and held.key == data_key:
+                self._open.move_to_end(key_id)
+                return held.env
+            self.release(key_id)
+            try:
+                env = EnvironmentFile.open(path, data_key)
+            except EnvironmentLockedError:
+                raise EngineError("CTX-KEY-001") from None
+            except StorageError:
+                raise EngineError("CTX-ENV-001") from None
+            self._open[key_id] = _Held(path, data_key, env)
+            if env.fts_current() is False or env.fts_behind():
+                with suppress(duckdb.Error):
+                    env.rebuild_fts()
+            while len(self._open) > OPEN_FILES:
+                victim = next(
+                    (k for k in self._open if k != key_id and self._in_use.get(k, 0) == 0),
+                    None,
+                )
+                if victim is None:
+                    break
+                self.release(victim)
+            return env
 
     def release(self, env_id: str) -> None:
         """Close ``env_id``'s file if it is open; the next call reopens it."""
-        held = self._open.pop(env_id, None)
+        with self._open_lock:
+            held = self._open.pop(env_id, None)
         if held is None:
             return
         # close() closes the connection even when its checkpoint fails, and what that
@@ -144,7 +204,9 @@ class EnvironmentHandles:
 
     def close(self) -> None:
         """Close every open environment file, then the registry."""
-        for env_id in list(self._open):
+        with self._open_lock:
+            ids = list(self._open)
+        for env_id in ids:
             self.release(env_id)
         self.registry.close()
 

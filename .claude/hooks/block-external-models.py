@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Pre-tool guardrail for agents working on this repository (ADR-066, AGENTS.md).
+"""Pre-tool guardrail for agents working on this repository (ADR-073, AGENTS.md).
 
-Models only through the ``claude``, ``cursor-agent`` or ``copilot`` CLI. One script serves the
+Core ``koku-mcp`` stays zero-model-SDK and zero-HTTP-model-API; built-in CLI model calls go
+only through ``claude``, ``cursor-agent``, ``copilot``, or ``gemini``, while optional external
+synthesis plugins live outside core and run through ``ProviderMembrane``. One script serves the
 pre-tool hooks of all three agents:
 
 - Claude Code: ``.claude/settings.json`` ``PreToolUse`` on Bash, WebFetch and MCP tools.
@@ -43,14 +45,13 @@ import shlex
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 
-#: The three model CLIs (ADR-066). Allowed as programs; as an MCP server they are an agent.
-MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot"})
+#: Four built-in user model CLIs (ADR-073). Allowed as CLIs; refused as MCP servers.
+MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
 #: Model runtimes and other agent CLIs. With MODEL_CLIS this is ``NOT_CONNECTORS``.
 PROGRAMS = frozenset(
     {
         "aider",
         "codex",
-        "gemini",
         "goose",
         "litellm",
         "llama-server",
@@ -113,7 +114,6 @@ PACKAGES = frozenset(
         "@anthropic-ai/sdk",
         "@google/generative-ai",
         "@google/genai",
-        "@google/gemini-cli",
         "@openai/codex",
         "@mistralai/mistralai",
         "cohere-ai",
@@ -315,7 +315,9 @@ def argv_reason(argv: Sequence[str], depth: int) -> str:
 def server_named_as_model(name: str) -> bool:
     """Whether an MCP server's configured name says it is a model runtime or another agent."""
     text = name.lower()
-    return any(re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", text) for p in PROGRAMS)
+    return any(
+        re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", text) for p in PROGRAMS | MODEL_CLIS
+    )
 
 
 def mcp_reason(server: str, command: str = "", url: str = "") -> str:
@@ -388,8 +390,9 @@ READERS = {"claude": claude_reason, "cursor": cursor_reason, "copilot": copilot_
 def message(reason: str) -> str:
     """The refusal the agent and the person read."""
     return (
-        f"Blocked by the koku model guardrail (AGENTS.md, ADR-066): this reaches {reason}. "
-        "Use only the claude, cursor-agent or copilot CLI for model calls."
+        f"Blocked by the koku model guardrail (AGENTS.md, ADR-073): this reaches {reason}. "
+        "Core koku-mcp has zero model SDKs; built-in CLI calls use claude, cursor-agent, copilot, "
+        "or gemini, and optional external synthesis plugins must go through ProviderMembrane."
     )
 
 
@@ -401,7 +404,7 @@ def decide(agent: str, payload: Mapping[str, object]) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Read the agent's payload on stdin. Exit 2 to refuse, 0 to let the call go ahead."""
-    parser = argparse.ArgumentParser(description="koku model guardrail (ADR-066)")
+    parser = argparse.ArgumentParser(description="koku model guardrail (ADR-073)")
     parser.add_argument("--agent", choices=sorted(READERS), default="claude")
     agent = parser.parse_args(argv).agent
     try:

@@ -14,7 +14,8 @@ Design guarantees (M1 / D3 / D8):
 from __future__ import annotations
 
 import math
-from collections import defaultdict
+import threading
+from collections import OrderedDict, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -87,24 +88,45 @@ class PackedResult:
     verdict: Literal["SUFFICIENT", "LIKELY_SUFFICIENT", "INSUFFICIENT"]
 
 
+MAX_LEDGER_SESSIONS = 256
+
+
 @dataclass
 class SessionLedger:
-    """Tracks delivered URNs per ``(agent_id, session_id)`` for universal delta dedup."""
+    """Thread-safe bounded URN ledger per ``(agent_id, session_id)`` for delta dedup."""
 
-    _seen: dict[tuple[str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
+    max_sessions: int = MAX_LEDGER_SESSIONS
+    _seen: OrderedDict[tuple[str, str], set[str]] = field(default_factory=OrderedDict)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def has(self, agent_id: str, session_id: str, urn: str) -> bool:
         """Whether ``urn`` was already delivered in this session."""
-        return urn in self._seen.get((agent_id, session_id), ())
+        key = (agent_id, session_id)
+        with self._lock:
+            bucket = self._seen.get(key)
+            if bucket is None:
+                return False
+            self._seen.move_to_end(key)
+            return urn in bucket
 
     def mark(self, agent_id: str, session_id: str, urns: Iterable[str]) -> None:
         """Record ``urns`` as delivered for ``(agent_id, session_id)``."""
-        bucket = self._seen[(agent_id, session_id)]
-        bucket.update(urns)
+        key = (agent_id, session_id)
+        with self._lock:
+            bucket = self._seen.get(key)
+            if bucket is None:
+                bucket = set()
+                self._seen[key] = bucket
+            else:
+                self._seen.move_to_end(key)
+            bucket.update(urns)
+            while len(self._seen) > self.max_sessions:
+                self._seen.popitem(last=False)
 
     def reset(self, agent_id: str, session_id: str) -> None:
         """Clear delivered state (e.g. on ``SessionStart(source=compact)``)."""
-        self._seen.pop((agent_id, session_id), None)
+        with self._lock:
+            self._seen.pop((agent_id, session_id), None)
 
 
 def fuse_rrf(

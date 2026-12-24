@@ -19,7 +19,9 @@ recent queries; they go to the local caller only and are never logged.
 
 from __future__ import annotations
 
+import json
 import math
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -46,6 +48,42 @@ REASONS = (
     "fading",
     "unanswered",
 )
+V2_REASONS = (
+    "recurring_shorthand",
+    "repeated_doc_reread",
+    "cross_agent_correction",
+)
+ALL_REASONS = (*REASONS, "low_trust_statement", *V2_REASONS)
+ACTIVE_PROJECT_BOOST = 1.6
+_SHORTHAND_RE = re.compile(r"\b[A-Z][A-Z0-9_-]{2,8}\b")
+_SHORTHAND_STOP = frozenset(
+    {
+        "API",
+        "CLI",
+        "CPU",
+        "CSS",
+        "DAG",
+        "ENV",
+        "FALSE",
+        "GIT",
+        "HTML",
+        "HTTP",
+        "HTTPS",
+        "JSON",
+        "MCP",
+        "NONE",
+        "NOTE",
+        "NULL",
+        "PATH",
+        "REST",
+        "SQL",
+        "TODO",
+        "TRUE",
+        "URL",
+        "UTF",
+        "YAML",
+    }
+)
 TEMPLATES = {
     "contradiction": "Two {kind}s about the same thing disagree: {A} and {B}. Which holds now?",
     "low_trust": (
@@ -60,6 +98,13 @@ TEMPLATES = {
     "fading": "This is about to fade from memory: {A}. Is it still true?",
     "unanswered": "You asked {query} and memory had nothing. Do you want to teach the answer?",
     "low_trust_statement": "An agent recorded {A}. Is it right?",
+    "recurring_shorthand": (
+        "You used the shorthand {A} in {n} sessions. Define it for all local agents?"
+    ),
+    "repeated_doc_reread": (
+        "Agents re-read {A} across {n} sessions without a summary. Distill a Context Card?"
+    ),
+    "cross_agent_correction": ("You corrected {A} in one agent. Share it across all local agents?"),
 }
 #: The actions offered per reason (a closed set; the service checks them again).
 OFFERS = {
@@ -71,6 +116,9 @@ OFFERS = {
     "fading": ["confirm", "deactivate", "skip"],
     "unanswered": ["add", "skip"],
     "low_trust_statement": ["confirm", "deactivate", "skip"],
+    "recurring_shorthand": ["define_shorthand", "skip"],
+    "repeated_doc_reread": ["create_card", "skip"],
+    "cross_agent_correction": ["promote_global", "confirm_project", "skip"],
 }
 _KIND_WEIGHT = {
     "decision": 1.0,
@@ -100,11 +148,14 @@ class Candidate:
     reach: int = 1
     query: str = ""
     words: set[str] = field(default_factory=set)
+    project_boost: float = 1.0
+    token_roi_boost: float = 1.0
 
     @property
     def score(self) -> float:
-        """Expected value of asking: P(wrong) * impact * reach (freshness filtered earlier)."""
-        return round(self.p_wrong * self.impact * min(1.5, 1 + 0.1 * (self.reach - 1)), 4)
+        """Expected value of asking: P(wrong) * impact * reach * project_boost * token_roi_boost."""
+        base = self.p_wrong * self.impact * min(1.5, 1 + 0.1 * (self.reach - 1))
+        return round(base * self.project_boost * self.token_roi_boost, 4)
 
     def view(self) -> dict[str, Any]:
         """The wire form: reason, template, offered actions, score and the nodes' data."""
@@ -193,15 +244,16 @@ def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
-def collect(  # noqa: PLR0912
+def collect(  # noqa: PLR0912, PLR0915
     store: MemoryStore,
     *,
     when: datetime,
     unanswered: Sequence[str] = (),
     reasons: Sequence[str] = (),
+    active_project: bool = False,
 ) -> list[Candidate]:
     """Every candidate, best first, minus what was asked within the cooldown."""
-    wanted = set(reasons) or set(REASONS) | {"low_trust_statement"}
+    wanted = set(reasons) or set(ALL_REASONS)
     asked = teach.asked_recently(store.env, when)
     kept = teach.kept_pairs(store.env)
     active = [p for p in store.pointers() if p.id not in asked]
@@ -284,7 +336,126 @@ def collect(  # noqa: PLR0912
             )
     if "low_trust_statement" in wanted:
         out.extend(_statements(store, asked))
+    if "recurring_shorthand" in wanted:
+        out.extend(_recurring_shorthand(store))
+    if "repeated_doc_reread" in wanted:
+        out.extend(_repeated_doc_reread(store))
+    if "cross_agent_correction" in wanted:
+        out.extend(_cross_agent_correction(store, active))
+    if active_project:
+        for cand in out:
+            cand.project_boost = ACTIVE_PROJECT_BOOST
     out.sort(key=lambda c: (-c.score, c.reason, [n.get("id", "") for n in c.nodes]))
+    return out
+
+
+def _recurring_shorthand(store: MemoryStore) -> list[Candidate]:
+    """Detect unrecognized acronyms/codenames appearing across >= 2 distinct sessions."""
+    known: set[str] = set()
+    for name, raw_aliases in store.env.execute(
+        "SELECT name, aliases::JSON FROM concepts"
+    ).fetchall():
+        known.add(str(name).upper())
+        if isinstance(raw_aliases, str):
+            try:
+                parsed = json.loads(raw_aliases)
+            except ValueError:
+                parsed = []
+            if isinstance(parsed, list):
+                known.update(str(a).upper() for a in parsed)
+    rows = store.env.execute(
+        "SELECT session_id, text FROM mem_turns WHERE role = 'user' AND text <> ''"
+    ).fetchall()
+    by_token: dict[str, set[str]] = defaultdict(set)
+    for sid, text in rows:
+        for match in _SHORTHAND_RE.findall(str(text)):
+            if match in _SHORTHAND_STOP or match in known:
+                continue
+            by_token[match].add(str(sid))
+    out: list[Candidate] = []
+    for token, sessions in sorted(by_token.items()):
+        if len(sessions) < 2:
+            continue
+        node = {
+            "slot": "A",
+            "id": f"shorthand:{token}",
+            "kind": "shorthand",
+            "text": token,
+            "n": len(sessions),
+        }
+        out.append(
+            Candidate(
+                "recurring_shorthand",
+                [node],
+                0.85,
+                0.8,
+                reach=len(sessions),
+                words={token.lower()},
+                token_roi_boost=1.35,
+            )
+        )
+    return out
+
+
+def _repeated_doc_reread(store: MemoryStore) -> list[Candidate]:
+    """Detect files/assets re-read across >= 3 distinct sessions with no Context Card."""
+    covered: set[str] = set()
+    for card in store.context_cards():
+        sources = card.get("source_urns")
+        if isinstance(sources, list):
+            covered.update(str(u) for u in sources)
+    rows = store.env.execute(
+        "SELECT l.dst_id, count(DISTINCT e.session_id) AS n "
+        "FROM mem_links l JOIN mem_episodes e ON e.id = l.src_id "
+        "WHERE l.link_type = 'touched' GROUP BY l.dst_id HAVING count(DISTINCT e.session_id) >= 3 "
+        "ORDER BY n DESC, l.dst_id ASC"
+    ).fetchall()
+    out: list[Candidate] = []
+    for dst_id, count in rows:
+        ref = str(dst_id)
+        if ref in covered:
+            continue
+        n = int(count)
+        node = {"slot": "A", "id": ref, "kind": "document", "text": ref, "n": n}
+        out.append(
+            Candidate(
+                "repeated_doc_reread",
+                [node],
+                0.8,
+                0.9,
+                reach=n,
+                words={ref.lower()},
+                token_roi_boost=1.5,
+            )
+        )
+    return out
+
+
+def _cross_agent_correction(store: MemoryStore, active: Sequence[Pointer]) -> list[Candidate]:
+    """Detect corrections made in one agent when multiple agent sources exist in the vault."""
+    sources = {
+        str(r[0])
+        for r in store.env.execute("SELECT DISTINCT source FROM mem_sessions").fetchall()
+        if r[0]
+    }
+    if len(sources) < 2:
+        return []
+    out: list[Candidate] = []
+    for p in active:
+        if p.kind != "correction" or p.tier == teach.HUMAN_TIER:
+            continue
+        node = _node(p, "A", _base(p))
+        out.append(
+            Candidate(
+                "cross_agent_correction",
+                [node],
+                0.75,
+                0.9,
+                reach=len(sources),
+                words=_words(p),
+                token_roi_boost=1.25,
+            )
+        )
     return out
 
 
@@ -358,11 +529,18 @@ def candidates(
     limit: int = DEFAULT_LIMIT,
     unanswered: Sequence[str] = (),
     reasons: Sequence[str] = (),
+    active_project: bool = False,
 ) -> dict[str, Any]:
     """``teach.candidates``: one topic cluster, the counts of what waits, and the policy."""
-    if any(r not in (*REASONS, "low_trust_statement") for r in reasons):
+    if any(r not in ALL_REASONS for r in reasons):
         raise EngineError("CTX-QRY-002")  # an unknown filter is an error, never a wider list
-    found = collect(store, when=when, unanswered=unanswered, reasons=reasons)
+    found = collect(
+        store,
+        when=when,
+        unanswered=unanswered,
+        reasons=reasons,
+        active_project=active_project,
+    )
     picked = cluster(found, max(1, min(limit, 20)))
     waiting: dict[str, int] = defaultdict(int)
     for candidate in found:

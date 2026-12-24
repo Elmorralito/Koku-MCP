@@ -51,6 +51,7 @@ def test_remote_gate(label: Sensitivity, remote_enabled: bool) -> None:
         ("claude", True),
         ("cursor-agent", True),
         ("copilot", True),
+        ("gemini", True),
         ("/usr/local/bin/claude", True),
         ("ollama", False),
         ("openai", False),

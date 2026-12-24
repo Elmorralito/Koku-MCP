@@ -22,7 +22,7 @@ from __future__ import annotations
 import itertools
 import json
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,15 +31,22 @@ from koku.sources.base import relative_to
 
 WINDOW = timedelta(hours=72)
 CITES_PER_EPISODE = 25
+#: Episodes linked per transaction so interactive callers do not wait for a whole cold backlog.
+LINK_CHUNK = 25
 
 
 def link(
-    store: MemoryStore, root: Path, episodes: Sequence[Episode] | None = None
+    store: MemoryStore,
+    root: Path,
+    episodes: Sequence[Episode] | None = None,
+    *,
+    should_stop: Callable[[], bool] | None = None,
 ) -> dict[str, int]:
     """(Re)build links for ``episodes``; when None, for new or changed episodes only. Counts only.
 
     An episode is relinked when it has no ``linked`` marker, its last turn changed, or the v1
-    assets it could point at changed.
+    assets it could point at changed. Work runs in chunks of :data:`LINK_CHUNK` episodes,
+    yielding whenever ``should_stop`` signals a waiting interactive caller.
     """
     fingerprint = _asset_fingerprint(store)
     everyone = store.episodes()
@@ -52,43 +59,53 @@ def link(
         return {"links": 0, "episodes_linked": 0}
     assets = _assets_by_path(store, root)
     when = now_utc()
-    rows: list[tuple[str, str, str, float, dict[str, object]]] = []
-    files_of: dict[str, set[str]] = {}
-    for ep in targets:
-        rel = {relative_to(path, root) for path in ep.files if path}
-        files_of[ep.id] = rel
-        for path in sorted(rel):
-            dst = assets.get(path, f"path:{path}")
-            rows.append((ep.id, dst, "touched", 1.0, {"path": path}))
-        cited = _statements_for(store, [assets[p] for p in sorted(rel) if p in assets])
-        for statement_id in cited[:CITES_PER_EPISODE]:
-            rows.append((ep.id, statement_id, "cites", 0.5, {}))
-    rows.extend(_next_links(store, targets))
-    rows.extend(_same_thread(everyone, targets, files_of, root))
-    target_ids = [ep.id for ep in targets]
-    with store.env.transaction():
-        # A changed episode may have dropped files: its own outgoing links are rebuilt whole.
-        store.env.execute(
-            "DELETE FROM mem_links WHERE list_contains(?, src_id) "
-            "AND list_contains(['touched', 'cites', 'linked'], link_type)",
-            [target_ids],
-        )
-        # Shared threads are rebuilt from the files as they are now (_same_thread re-adds every
-        # pair that involves a target), so one whose shared file went goes too.
-        store.env.execute(
-            "DELETE FROM mem_links WHERE link_type = 'same_thread' "
-            "AND (list_contains(?, src_id) OR list_contains(?, dst_id))",
-            [target_ids, target_ids],
-        )
-        count = store.put_links(rows, when)
-        store.put_links(
-            (
-                (ep.id, ep.id, "linked", float(ep.last_seq), {"assets": fingerprint})
-                for ep in targets
-            ),
-            when,
-        )
-    return {"links": count, "episodes_linked": len(targets)}
+    total_links = 0
+    total_linked = 0
+    for start in range(0, len(targets), LINK_CHUNK):
+        if should_stop is not None and should_stop():
+            break
+        batch = targets[start : start + LINK_CHUNK]
+        rows: list[tuple[str, str, str, float, dict[str, object]]] = []
+        files_of: dict[str, set[str]] = {}
+        for ep in batch:
+            rel = {relative_to(path, root) for path in ep.files if path}
+            files_of[ep.id] = rel
+            for path in sorted(rel):
+                dst = assets.get(path, f"path:{path}")
+                rows.append((ep.id, dst, "touched", 1.0, {"path": path}))
+            cited = _statements_for(store, [assets[p] for p in sorted(rel) if p in assets])
+            for statement_id in cited[:CITES_PER_EPISODE]:
+                rows.append((ep.id, statement_id, "cites", 0.5, {}))
+        rows.extend(_next_links(store, batch))
+        rows.extend(_same_thread(everyone, batch, files_of, root))
+        batch_ids = [ep.id for ep in batch]
+        with store.env.transaction():
+            # A changed episode may have dropped files: its own outgoing links are rebuilt whole.
+            store.env.execute(
+                "DELETE FROM mem_links WHERE list_contains(?, src_id) "
+                "AND list_contains(['touched', 'cites', 'linked'], link_type)",
+                [batch_ids],
+            )
+            # Shared threads are rebuilt from the files as they are now (_same_thread re-adds
+            # every pair that involves a target), so one whose shared file went goes too.
+            store.env.execute(
+                "DELETE FROM mem_links WHERE link_type = 'same_thread' "
+                "AND (list_contains(?, src_id) OR list_contains(?, dst_id))",
+                [batch_ids, batch_ids],
+            )
+            total_links += store.put_links(rows, when)
+            store.put_links(
+                (
+                    (ep.id, ep.id, "linked", float(ep.last_seq), {"assets": fingerprint})
+                    for ep in batch
+                ),
+                when,
+            )
+        total_linked += len(batch)
+    out: dict[str, int] = {"links": total_links, "episodes_linked": total_linked}
+    if total_linked < len(targets):
+        out["pending"] = len(targets) - total_linked
+    return out
 
 
 def _asset_fingerprint(store: MemoryStore) -> str:

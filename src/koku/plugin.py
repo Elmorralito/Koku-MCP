@@ -90,7 +90,22 @@ and `ctx_record` what you found.
   was there. Never ask the user to repeat it.
 - A pointer is an inference with evidence, never a rule: trust below 0.7 is a lead.
 - You cannot opt sources in, ingest, or forget through MCP; tell the user to run
-  `koku sources enable claude-code`, `koku ingest` or `koku memory forget ID`.
+  `koku sources enable claude-code` (or `cursor`, `gemini-cli`, `copilot-cli`, `antigravity`),
+  `koku ingest`, `koku learn "<fact>"`, or `koku memory forget ID`.
+
+## Intelligent Workspace & Orchestration (Consolidated 7-Tool MCP)
+
+When connected to the consolidated MCP surface (`koku engine --http-port 41900` or
+`koku-shim --consolidated`), use the 7 core tools:
+
+- `brain_recall` / `brain_context` / `brain_get` / `brain_write`: 3-tier federated recall
+  (`project` -> `workspace` -> `brain`), advisory file leases, and approval-gated writes.
+- `orch_board` / `orch_act`: inspect ready DAG steps, claim a step lease (with advisory file
+  paths), record redacted handoffs, or propose a new project plan for 1-click user approval.
+- `sync_ingest`: push redacted external snapshots from your host's native GitHub/Jira/Linear/Slack
+  connectors (see the `koku-sync` skill).
+- Launch the local Control Plane UI with `koku deck` for Workspace Cockpit, Orchestration Board,
+  Graph Explorer, Inbox approvals, and Token Economy metrics.
 
 ## Teaching (only when the person asks)
 
@@ -158,6 +173,44 @@ def manifest() -> dict[str, object]:
     }
 
 
+def _sync_skill() -> str:
+    return """\
+---
+name: koku-sync
+description: >
+  Tier-2 host-mediated external sync for koku-mcp. Use when fetching updated GitHub, Jira,
+  Linear, Confluence, or Slack items through your host connector and sharing via sync_ingest.
+---
+
+# koku-sync (Tier-2 External Connector Sync)
+
+When your host (Claude, Cursor, Gemini CLI, Antigravity, or Copilot) has native access to
+GitHub, Jira, Linear, Confluence, or Slack, use this workflow to synchronize updates into the
+active local `koku` project vault so every other local agent shares the same project board.
+
+## Workflow
+
+1. **Fetch updates** using your host's native connector (issues, PRs, tickets, or threads).
+2. **Map each item** to the normalized schema using its **immutable provider ID** as `external_uid`
+   (never a mutable issue key or URL alone):
+   - GitHub: `external_uid = "gh_node:<node_id>"`, `display_uri = "github://<owner>/<repo>#<num>"`
+   - Jira: `external_uid = "jira_id:<numeric_id>"`, `display_uri = "jira://<KEY-123>"`
+   - Linear: `external_uid = "lin_id:<uuid>"`, `display_uri = "linear://<TEAM-42>"`
+   - Slack: `external_uid = "slack_ts:<channel>:<ts>"`, `display_uri = "slack://<channel>/<ts>"`
+3. **Call `sync_ingest(provider, project_id, items=[...])`** with fields:
+   `{external_uid, display_uri, kind, title, body, status, etag, updated_at}`.
+4. **Source of Truth:** `koku` scrubs all titles/bodies through `Redactor`, suppresses unchanged
+   echoes via `content_hash`, updates remote-owned fields (`title`, `status`, `display_uri`), and
+   preserves local stage assignments, priorities, and step breakdowns.
+
+## Guardrails
+
+- Never copy raw tokens, passwords, or private keys into `sync_ingest` payloads.
+- Never sync data across different Workspace Profiles; verify the active `project_id` via
+  `orch_board` first.
+"""
+
+
 def files() -> Mapping[str, str]:
     """Every plugin file by relative path, with its content."""
     return {
@@ -165,6 +218,7 @@ def files() -> Mapping[str, str]:
         ".mcp.json": _json(mcp()),
         "hooks/hooks.json": _json(hooks()),
         "skills/koku/SKILL.md": _skill(),
+        "skills/koku-sync/SKILL.md": _sync_skill(),
         "commands/teach.md": _teach_command(),
     }
 

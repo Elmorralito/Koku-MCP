@@ -58,7 +58,22 @@ and `ctx_record` what you found.
   was there. Never ask the user to repeat it.
 - A pointer is an inference with evidence, never a rule: trust below 0.7 is a lead.
 - You cannot opt sources in, ingest, or forget through MCP; tell the user to run
-  `koku sources enable claude-code`, `koku ingest` or `koku memory forget ID`.
+  `koku sources enable claude-code` (or `cursor`, `gemini-cli`, `copilot-cli`, `antigravity`),
+  `koku ingest`, `koku learn "<fact>"`, or `koku memory forget ID`.
+
+## Intelligent Workspace & Orchestration (Consolidated 7-Tool MCP)
+
+When connected to the consolidated MCP surface (`koku engine --http-port 41900` or
+`koku-shim --consolidated`), use the 7 core tools:
+
+- `brain_recall` / `brain_context` / `brain_get` / `brain_write`: 3-tier federated recall
+  (`project` -> `workspace` -> `brain`), advisory file leases, and approval-gated writes.
+- `orch_board` / `orch_act`: inspect ready DAG steps, claim a step lease (with advisory file
+  paths), record redacted handoffs, or propose a new project plan for 1-click user approval.
+- `sync_ingest`: push redacted external snapshots from your host's native GitHub/Jira/Linear/Slack
+  connectors (see the `koku-sync` skill).
+- Launch the local Control Plane UI with `koku deck` for Workspace Cockpit, Orchestration Board,
+  Graph Explorer, Inbox approvals, and Token Economy metrics.
 
 ## Teaching (only when the person asks)
 

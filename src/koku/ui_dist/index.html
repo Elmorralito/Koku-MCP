@@ -1,27 +1,26 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Koku — Control Plane</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Koku Flight Deck</title>
   <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <strong>koku</strong>
-      <span class="muted">control plane</span>
-    </div>
-    <nav class="nav" aria-label="Primary views">
-      <button type="button" data-route="projects" class="nav-btn active">1 · Projects</button>
-      <button type="button" data-route="graph" class="nav-btn">2 · Graph</button>
-      <button type="button" data-route="inbox" class="nav-btn">3 · Inbox</button>
-      <button type="button" data-route="connections" class="nav-btn">4 · Connections</button>
+  <header id="topbar" class="topbar">
+    <div class="brand">koku</div>
+    <select id="ws-select" aria-label="Workspace Profile"></select>
+    <select id="prj-select" aria-label="Active Project"></select>
+    <nav id="nav" class="nav" aria-label="Flight Deck Views">
+      <button data-view="workspaces" type="button">1 Cockpit</button>
+      <button data-view="projects" type="button">2 Board</button>
+      <button data-view="graph" type="button">3 Graph</button>
+      <button data-view="inbox" type="button">4 Inbox <span id="inbox-badge" class="badge">0</span></button>
+      <button data-view="connections" type="button">5 Connections</button>
     </nav>
-    <div class="pill" id="roi-pill">Token ROI: —</div>
+    <div id="token-pill" class="pill">0% saved</div>
   </header>
-  <main id="app" class="main"></main>
+  <main id="app" class="app"></main>
   <script src="/app.js" defer></script>
 </body>
 </html>

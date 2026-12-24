@@ -1,8 +1,9 @@
 ---
-description: Models only through the Claude Code, Cursor or Copilot CLI (ADR-066)
+description: Policy-enveloped plugin contract & zero-SDK core (ADR-073)
 alwaysApply: true
 ---
 
-Follow `AGENTS.md` → "Models and agents: CLI only". Every model call goes through `claude -p`,
-`cursor-agent -p` or `copilot`. Never add or call a model SDK, HTTP model API, local model
-runtime or other agent.
+Follow `AGENTS.md` -> "Models and agents: policy-enveloped plugin contract (ADR-073)". Core
+`koku-mcp` has zero model SDK dependencies and zero direct HTTP model API calls; built-in CLI calls
+go only through `claude`, `cursor-agent`, `copilot`, or `gemini`, and optional third-party
+synthesis plugins must run strictly through `ProviderMembrane`.

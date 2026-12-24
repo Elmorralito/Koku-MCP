@@ -32,6 +32,7 @@ from types import FrameType
 
 from koku import __version__, plugin
 from koku.cli import explore as explore_cli
+from koku.cli import hive as hive_cli
 from koku.cli import hook
 from koku.cli import memory as memory_cli
 from koku.cli import policy as policy_cli
@@ -81,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         "plugin": _plugin,
         "recover": _recover,
         "service": _service,
+        **dict.fromkeys(hive_cli.COMMANDS, hive_cli.run),
     }.get(parsed.command)
     if standalone is not None:
         return standalone(parsed)
@@ -104,7 +106,15 @@ def _engine(parsed: argparse.Namespace) -> int:
         if daemon.socket_answers(path):
             raise EngineError("CTX-ENG-001")
         sys.stderr.write(f"koku engine: listening on {path}\n")
-        daemon.run(engine, path, stop, poll_seconds=parsed.poll, idle_seconds=parsed.idle)
+        http_port = parsed.http_port if getattr(parsed, "http_port", None) is not None else None
+        daemon.run(
+            engine,
+            path,
+            stop,
+            poll_seconds=parsed.poll,
+            idle_seconds=parsed.idle,
+            http_port=http_port,
+        )
     except EngineError as exc:
         return fail(exc)
     finally:
@@ -167,6 +177,12 @@ def _parser() -> argparse.ArgumentParser:
     engine.add_argument("--socket", default="")
     engine.add_argument("--poll", type=float, default=5.0)
     engine.add_argument("--idle", type=float, default=30.0)
+    engine.add_argument(
+        "--http-port",
+        type=int,
+        default=None,
+        help="Optional 127.0.0.1 Streamable HTTP MCP port (e.g. 41900)",
+    )
     setup = sub.add_parser("setup")
     setup.add_argument("root", nargs="?", default=".")
     setup.add_argument("--domain", default="general")
@@ -212,6 +228,7 @@ def _parser() -> argparse.ArgumentParser:
     teach_cli.add_parsers(sub)
     explore_cli.add_parsers(sub)
     policy_cli.add_parsers(sub)
+    hive_cli.add_parsers(sub)
     return parser
 
 

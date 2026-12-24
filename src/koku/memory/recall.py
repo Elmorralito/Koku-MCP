@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from koku.memory.federated import CrossRefEdge, FederatedCandidate, Scope
 from koku.memory.store import CONTENT_POLICY, MemoryStore, aware, now_utc
 from koku.memory.text import clip, content_words, estimate_tokens
 from koku.security import policy
@@ -171,6 +172,123 @@ def recall(
         )
     pack["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
     return pack
+
+
+def _expand_aliases(store: MemoryStore, text: str) -> str:
+    """Deterministically append canonical concept names matching aliases found in ``text``."""
+    terms = set(content_words(text))
+    if not terms:
+        return text
+    try:
+        rows = store.env.execute("SELECT name, aliases::JSON FROM concepts").fetchall()
+    except Exception:
+        return text
+    extra: list[str] = []
+    for name, raw_aliases in rows:
+        cname = str(name).strip()
+        if not cname:
+            continue
+        aliases: list[str] = []
+        if isinstance(raw_aliases, str):
+            try:
+                import json  # noqa: PLC0415
+
+                parsed = json.loads(raw_aliases)
+                if isinstance(parsed, list):
+                    aliases = [str(item) for item in parsed]
+            except ValueError:
+                aliases = []
+        alias_words = {w for a in aliases for w in content_words(a)}
+        if alias_words & terms and cname.lower() not in text.lower():
+            extra.append(cname)
+            if len(extra) >= 3:
+                break
+    return f"{text} {' '.join(extra)}" if extra else text
+
+
+def candidates_for_federation(
+    store: MemoryStore,
+    query: Query,
+    embedder: Embedder | None,
+    *,
+    scope: Scope,
+    vault_prefix: str = "",
+) -> tuple[list[FederatedCandidate], list[CrossRefEdge], list[dict[str, object]], str]:
+    """Fetch ranked candidates, cross-vault edges, and context cards from one vault.
+
+    Intended for Python-side multi-vault fusion (M1 / D3) so each vault is queried under its own
+    lock without cross-connection DuckDB ``ATTACH``.
+    """
+    prefix = vault_prefix or ("brain" if scope == "global" else scope)
+    history = query.include_history or bool(_HISTORY.search(query.text))
+    where, params = _filters(query, history)
+    expanded_text = _expand_aliases(store, query.text)
+    keyword_scored = _keyword_rank(store, expanded_text, where, params)
+    kw_rank = {node_id: idx + 1 for idx, (node_id, _) in enumerate(keyword_scored)}
+
+    vec_rank: dict[str, int] = {}
+    encoder = "fts-only"
+    if embedder is not None:
+        try:
+            qvec = embedder.encode([expanded_text])[0]
+        except Exception:
+            qvec = []
+        if qvec:
+            encoder = embedder.model_id
+            vector_scored = _vector_rank(store, qvec, embedder.model_id, where, params)
+            vec_rank = {node_id: idx + 1 for idx, (node_id, _) in enumerate(vector_scored)}
+
+    node_ids = list(dict.fromkeys([*kw_rank, *vec_rank]))
+    details = _details(store, node_ids, where, params) if node_ids else {}
+
+    # Canonical URN lookup for promoted pointer stubs (zero duplication across vaults).
+    canonical_map: dict[str, str] = {}
+    if node_ids:
+        try:
+            c_rows = store.env.execute(
+                "SELECT id, canonical_urn FROM mem_pointers "
+                "WHERE canonical_urn IS NOT NULL AND list_contains(?, id)",
+                [node_ids],
+            ).fetchall()
+            canonical_map = {str(r[0]): str(r[1]) for r in c_rows if r[1]}
+        except Exception:
+            canonical_map = {}
+
+    candidates: list[FederatedCandidate] = []
+    for node_id in node_ids:
+        node = details.get(node_id)
+        if node is None:
+            continue
+        urn = f"{prefix}:{node_id}"
+        candidates.append(
+            FederatedCandidate(
+                urn=urn,
+                node_id=node_id,
+                scope=scope,
+                text=str(node["text"]),
+                kind=str(node["kind"]),
+                trust=float(node["trust"]),
+                strength=float(node["strength"]),
+                keyword_rank=kw_rank.get(node_id),
+                vector_rank=vec_rank.get(node_id),
+                canonical_urn=canonical_map.get(node_id),
+            )
+        )
+
+    edges: list[CrossRefEdge] = []
+    for local_id, target_urn, relation in store.cross_refs():
+        if relation in ("applies", "governed_by", "overrides", "promoted_to"):
+            edges.append(
+                CrossRefEdge(
+                    local_urn=f"{prefix}:{local_id}",
+                    target_urn=target_urn,
+                    relation=relation,  # type: ignore[arg-type]
+                    scope=scope,
+                )
+            )
+
+    cards = store.context_cards()
+    return candidates, edges, cards, encoder
 
 
 def _weight(node: dict[str, Any]) -> float:

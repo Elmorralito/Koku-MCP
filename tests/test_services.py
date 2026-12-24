@@ -141,8 +141,12 @@ _SERVICE_EDGES = {
     "graph": {"me"},
     "ingest": set(),
     "pointer": set(),
-    "scheduler": {"ingest"},
-    "orchestration": set(),
+    "scheduler": {"ingest", "orchestration"},
+    "authz": set(),
+    "plugins": set(),
+    "membrane": {"authz", "plugins"},
+    "orchestration": {"authz"},
+    "connector_sync": {"authz", "plugins", "membrane", "orchestration"},
 }
 _INFRASTRUCTURE = {"runtime", "handles", "base", "events", "encoders", "policy", "signals"}
 

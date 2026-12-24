@@ -38,7 +38,7 @@ const SCOPES = {
   project: "shared through the repository",
   user: "you, in every project",
 };
-const HOSTS = ["claude", "cursor"];
+const HOSTS = ["claude", "cursor", "gemini", "antigravity", "copilot"];
 
 const OPTIONS = {
   install: {
@@ -74,7 +74,7 @@ commands:
 
 install and uninstall options:
   --root DIR           the project (default: the git top level, else the current directory)
-  --host LIST          claude, cursor, all or none (default: the hosts found on this machine)
+  --host LIST          claude, cursor, gemini, antigravity, copilot, all or none (default: detected)
   --scope SCOPE        local (default: only you, only this project), project (files to
                        commit) or user (you, in every project)
   --dry-run            print every change without making it
@@ -191,14 +191,20 @@ function chooseHosts(value) {
   if (value === "none") return [];
   const hosts = [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
   for (const host of hosts) {
-    if (!HOSTS.includes(host)) throw new UsageError(`unknown host: ${host} (claude, cursor, all or none)`);
+    if (!HOSTS.includes(host)) {
+      throw new UsageError(`unknown host: ${host} (${HOSTS.join(", ")}, all or none)`);
+    }
   }
   return hosts;
 }
 
 function hostFound(host) {
   if (host === "claude") return which("claude") !== null;
-  return existsSync(join(homedir(), ".cursor")) || which("cursor") !== null || cursorCli();
+  if (host === "cursor") return existsSync(join(homedir(), ".cursor")) || which("cursor") !== null || cursorCli();
+  if (host === "gemini") return which("gemini") !== null || existsSync(join(homedir(), ".gemini", "settings.json"));
+  if (host === "antigravity") return existsSync(join(homedir(), ".gemini", "config"));
+  if (host === "copilot") return which("copilot") !== null || existsSync(join(homedir(), ".copilot"));
+  return false;
 }
 
 function cursorCli() {
@@ -259,7 +265,8 @@ function install(options) {
 
   for (const host of target.hosts) {
     if (host === "claude") registerClaude(target, shim, out);
-    else registerCursor(target, shim, out);
+    else if (host === "cursor") registerCursor(target, shim, out);
+    else registerGenericHost(host, target, shim, out);
   }
   if (options.service) {
     out.run(koku, ["service", "install"], { label: "start the engine at login (koku service install)" });
@@ -346,6 +353,17 @@ function registerCursor(target, shim, out) {
   }
 }
 
+function genericHostConfig(host, target) {
+  if (host === "gemini") return join(target.home, ".gemini", "settings.json");
+  if (host === "antigravity") return join(target.home, ".gemini", "config", "mcp_config.json");
+  return join(target.home, ".copilot", "mcp-config.json");
+}
+
+function registerGenericHost(host, target, shim, out) {
+  const entry = shimCommand(target, shim);
+  writeScoped(target, genericHostConfig(host, target), (data) => setServer(data, entry), out, `register with ${host}`);
+}
+
 function nextSteps(target, bin, out, service) {
   const onPath = (process.env.PATH ?? "").split(delimiter).includes(bin);
   const koku = onPath ? "koku" : join(show(bin), "koku");
@@ -389,9 +407,11 @@ function uninstall(options) {
         });
       }
       editJson(claudeSettings(target), (data) => removeRules(data, claudeRules()), out, "remove the read-tool rules from Claude Code", { create: false });
-    } else {
+    } else if (host === "cursor") {
       editJson(cursorConfig(target), removeServer, out, "remove koku from Cursor", { create: false });
       editJson(cursorCliConfig(target), (data) => removeRules(data, cursorRules()), out, "remove the read-tool rules from the Cursor CLI", { create: false });
+    } else {
+      editJson(genericHostConfig(host, target), removeServer, out, `remove koku from ${host}`, { create: false });
     }
   }
   if (options.service || !options["keep-tool"]) {

@@ -100,7 +100,7 @@ def _sources(client: Client, env_id: str, parsed: argparse.Namespace) -> int:
         body = client.memory_status(env_id)
         sources = body.get("sources")
         known = sources if isinstance(sources, Mapping) else {}
-        for name in ("claude_code", "cursor"):
+        for name in ("claude_code", "cursor", "gemini_cli", "copilot_cli", "antigravity"):
             state = known.get(name)
             enabled = isinstance(state, Mapping) and state.get("enabled") is True
             since = state.get("opted_in_at") if isinstance(state, Mapping) else None

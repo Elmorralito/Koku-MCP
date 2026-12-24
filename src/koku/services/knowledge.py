@@ -35,6 +35,7 @@ __all__ = ["KnowledgeService", "QuickLearnEntry", "build_quick_learn_entry"]
 from koku.mining.quotes import quote_occurs
 from koku.model.enums import EdgeType, StatementStatus, StatementType
 from koku.model.records import Edge
+from koku.security.keys import generate_data_key
 from koku.services.base import Service, interactive, locked
 from koku.services.encoders import Encoders
 from koku.services.handles import EnvironmentHandles
@@ -372,3 +373,90 @@ class KnowledgeService(Service):
             }
 
         return self.handles.with_env(env_id, read)
+
+    def learn(
+        self,
+        vault_id: str,
+        *,
+        summary: str,
+        detail: str = "",
+        kind: str = "domain_fact",
+        sensitivity: str = "internal",
+    ) -> dict[str, object]:
+        """Proactive synchronous learn on a 3-tier vault (Teaching Loop v2)."""
+        if vault_id == "brain":
+            with self.rt.registry_lock:
+                if self.handles.registry.get_vault("brain") is None:
+                    rel = "vaults/brain.duckdb"
+                    target = self.handles.data_dir / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    dkey = generate_data_key()
+                    created = EnvironmentFile.create(target, dkey)
+                    created.close()
+                    self.handles.registry.register_vault(
+                        vault_id="brain",
+                        vault_kind="brain",
+                        name="Global Brain",
+                        file_name=rel,
+                        data_key=dkey,
+                    )
+        embedder = self._encoders.get(None) if self._encoders is not None else None
+        redactor = self._policy.redactor()
+        with self.rt.vault_lock(vault_id):
+            res = self.handles.with_vault(
+                vault_id,
+                lambda env: teach.learn(
+                    MemoryStore(env),
+                    summary=summary,
+                    detail=detail,
+                    kind=kind,
+                    sensitivity=sensitivity,
+                    embedder=embedder,
+                    redactor=redactor,
+                ),
+            )
+        self.handles.events.publish("node.added", vault_id, ids=(str(res["id"]),))
+        return res
+
+    def distill_card(
+        self,
+        vault_id: str,
+        *,
+        card_id: str,
+        card_kind: str = "doc_digest",
+        summary: str,
+        source_urns: Sequence[str] = (),
+    ) -> dict[str, object]:
+        """Distill a compact Context Card into ``vault_id`` (Teaching Loop v2)."""
+        redactor = self._policy.redactor()
+        with self.rt.vault_lock(vault_id):
+            res = self.handles.with_vault(
+                vault_id,
+                lambda env: teach.distill_context_card(
+                    MemoryStore(env),
+                    card_id=card_id,
+                    card_kind=card_kind,
+                    scope_id=vault_id,
+                    summary=summary,
+                    source_urns=source_urns,
+                    redactor=redactor,
+                ),
+            )
+        self.handles.events.publish("card.updated", vault_id, ids=(str(res["card_id"]),))
+        return res
+
+    def vault_candidates(
+        self, vault_id: str, *, active_project: bool = True
+    ) -> list[dict[str, object]]:
+        """Teaching Loop v2 candidates for one 3-tier vault."""
+        with self.rt.vault_lock(vault_id):
+            pack = self.handles.with_vault(
+                vault_id,
+                lambda env: teaching.candidates(
+                    MemoryStore(env),
+                    when=now_utc(),
+                    active_project=active_project,
+                ),
+            )
+        raw = pack.get("candidates", [])
+        return list(raw) if isinstance(raw, list) else []

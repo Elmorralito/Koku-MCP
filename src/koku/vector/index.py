@@ -11,7 +11,8 @@ text are written.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
 
 from koku.memory.store import MemoryStore, db_time, now_utc
@@ -54,28 +55,40 @@ def embed_missing(
     limit: int = 10_000,
     should_stop: object = None,
     when: datetime | None = None,
+    acquire_write: Callable[[], AbstractContextManager[object]] | None = None,
 ) -> dict[str, int]:
-    """Embed nodes that lack a current vector, in batches. Counts only."""
-    todo = missing(store, embedder.model_id, limit)
+    """Embed nodes that lack a current vector, in batches. Counts only.
+
+    When ``acquire_write`` is provided, CPU/ONNX encoding runs outside the lock and the write
+    lock is acquired only for reading the missing list and committing each quantized batch.
+    """
+    lock_ctx = acquire_write or nullcontext
+    with lock_ctx():
+        todo = missing(store, embedder.model_id, limit)
     when = when or now_utc()
     done = 0
     for start in range(0, len(todo), BATCH):
         if callable(should_stop) and should_stop():
             break
         chunk = todo[start : start + BATCH]
+        # Compute vectors outside the vault write lock so interactive callers are not starved.
         vectors = embedder.encode([text[:4000] for _, text in chunk])
-        with store.env.transaction():
-            for (node_id, text), vec in zip(chunk, vectors, strict=True):
+        rows = [
+            (
+                node_id,
+                embedder.model_id,
+                embedder.dim,
+                quantize(vec),
+                text_hash(text),
+                db_time(when),
+            )
+            for (node_id, text), vec in zip(chunk, vectors, strict=True)
+        ]
+        with lock_ctx(), store.env.transaction():
+            for row in rows:
                 store.env.execute(
                     "INSERT OR REPLACE INTO mem_vectors VALUES (?, ?, ?, ?, ?, ?)",
-                    [
-                        node_id,
-                        embedder.model_id,
-                        embedder.dim,
-                        quantize(vec),
-                        text_hash(text),
-                        db_time(when),
-                    ],
+                    list(row),
                 )
         done += len(chunk)
     return {"embedded": done, "pending": len(todo) - done}

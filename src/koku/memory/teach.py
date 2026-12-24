@@ -43,6 +43,8 @@ from koku.vector.index import text_hash
 #: ADR-008 ``user_confirmed`` floors trust at 0.9; a person's own pointer sits just above the
 #: best a rule can reach (T0 0.9), so it wins a tie in recall. Defined with the run that keeps it.
 MAX_TEXT = 280
+MAX_DETAIL = 2000
+LEARN_TRUST = 0.95
 PROMPT_VERSION = "teach-v1"
 #: A node acted on (or skipped) is not asked about again for this long.
 COOLDOWN = timedelta(days=14)
@@ -1241,3 +1243,140 @@ def chain(store: MemoryStore, p: Pointer) -> list[dict[str, Any]]:
         for i in order
         if i in every
     ]
+
+
+def learn(
+    store: MemoryStore,
+    *,
+    summary: str,
+    detail: str = "",
+    kind: str = "domain_fact",
+    sensitivity: str = "internal",
+    embedder: Embedder | None = None,
+    redactor: Redactor | None = None,
+    when: datetime | None = None,
+) -> dict[str, Any]:
+    """Proactive ``koku learn`` / UI Quick-Teach: store human fact + synchronous embed (<5 ms).
+
+    Enforces ``summary <= 280`` chars, ``detail <= 2000`` chars, refuses credentials/redactions
+    (``CTX-TCH-091``), sets ``tier = 'human'`` and ``trust = 0.95``, and writes the vector into
+    ``mem_vectors`` synchronously when ``embedder`` is provided.
+    """
+    clean_summary = summary.strip()
+    clean_detail = detail.strip()
+    if (
+        not clean_summary
+        or len(clean_summary) > MAX_TEXT
+        or len(clean_detail) > MAX_DETAIL
+        or kind not in POINTER_KINDS
+        or sensitivity not in RELABEL_TO
+    ):
+        raise EngineError("CTX-TCH-091")
+    if redactor is not None and (
+        redactor.redact(clean_summary).counts
+        or (clean_detail and redactor.redact(clean_detail).counts)
+    ):
+        raise EngineError("CTX-TCH-091")
+    stamp = when or now_utc()
+    subject = subject_of(clean_summary)
+    obj = object_of(clean_summary)
+    key_hash = hashlib.sha256(f"{kind}:{subject}:{clean_summary}".encode()).hexdigest()[:16]
+    pid = memory_ids.pointer_id(kind, subject, key_hash)
+    pointer = Pointer(
+        id=pid,
+        kind=kind,
+        subject=subject,
+        text=clean_summary,
+        polarity="prefer" if kind == "preference" else "assert",
+        strength=1.0,
+        trust=LEARN_TRUST,
+        tier=HUMAN_TIER,
+        model="human",
+        prompt_version="learn-v2",
+        evidence=[{"node_id": pid, "human_asserted": "true", "detail": clean_detail}],
+        key_hash=key_hash,
+        valid_from=stamp,
+        reinforced_at=stamp,
+        sensitivity=sensitivity,
+        created_at=stamp,
+        object=obj,
+    )
+    tx_id = f"TX-{uuid.uuid4().hex[:12]}"
+    embedded = False
+    with store.env.transaction():
+        store.put_pointer(pointer, stamp)
+        if embedder is not None:
+            vec = embedder.encode([clean_summary])[0]
+            store.env.execute(
+                "INSERT OR REPLACE INTO mem_vectors VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    pid,
+                    embedder.model_id,
+                    embedder.dim,
+                    quantize(vec),
+                    text_hash(clean_summary),
+                    db_time(stamp),
+                ],
+            )
+            embedded = True
+        store.env.execute(
+            "INSERT INTO mem_teach_log VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, false)",
+            [
+                tx_id,
+                db_time(stamp),
+                "cli",
+                "add",
+                json.dumps([pid]),
+                pid,
+                "learn",
+                "{}",
+                json.dumps({"id": pid, "trust": LEARN_TRUST}, sort_keys=True),
+                None,
+            ],
+        )
+    store.env.checkpoint()
+    return {
+        "tx_id": tx_id,
+        "id": pid,
+        "kind": kind,
+        "trust": LEARN_TRUST,
+        "embedded": embedded,
+    }
+
+
+def distill_context_card(
+    store: MemoryStore,
+    *,
+    card_id: str,
+    card_kind: str,
+    scope_id: str,
+    summary: str,
+    source_urns: Sequence[str] = (),
+    redactor: Redactor | None = None,
+    when: datetime | None = None,
+) -> dict[str, Any]:
+    """Create or update a compact zero-read Context Card in ``mem_context_cards``."""
+    clean = summary.strip()
+    if not clean or len(clean) > MAX_DETAIL:
+        raise EngineError("CTX-TCH-091")
+    safe = redactor.redact(clean).text if redactor is not None else clean
+    token_est = max(1, (len(safe) + 3) // 4)
+    stamp = when or now_utc()
+    with store.env.transaction():
+        store.put_context_card(
+            card_id=card_id,
+            card_kind=card_kind,
+            scope_id=scope_id,
+            summary=safe,
+            token_est=token_est,
+            source_urns=source_urns,
+            when=stamp,
+        )
+    store.env.checkpoint()
+    return {
+        "card_id": card_id,
+        "card_kind": card_kind,
+        "scope_id": scope_id,
+        "token_est": token_est,
+        "source_urns": list(source_urns),
+    }

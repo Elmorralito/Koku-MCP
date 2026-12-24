@@ -16,13 +16,18 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from koku.mining.cli_provider import ClaudeCliClient, CopilotCliClient, CursorCliClient
+from koku.mining.cli_provider import (
+    ClaudeCliClient,
+    CopilotCliClient,
+    CursorCliClient,
+    GeminiCliClient,
+)
 from koku.mining.errors import MiningError
 from koku.mining.remote_gate import AuditLog, authorize_remote
 from koku.model.enums import Sensitivity
 
-#: The only model providers (ADR-066): each one is a vendor CLI run with the user's own account.
-PROVIDERS = ("claude", "cursor", "copilot")
+#: Built-in CLI model providers (ADR-073): each one is a vendor CLI run with the user's account.
+PROVIDERS = ("claude", "cursor", "copilot", "gemini")
 #: ``(system, user, schema) -> raw model output``.
 ChatFn = Callable[[str, str, Mapping[str, object]], str]
 
@@ -86,6 +91,24 @@ def make_provider(
 
         return Provider(
             remote_copilot, f"copilot:{copilot_pin.name}@{copilot_pin.cli_version}", remote=True
+        )
+    if name == "gemini":
+        gemini = GeminiCliClient()
+        gemini_pin = gemini.pin(model)
+
+        def remote_gemini(system: str, user: str, schema: Mapping[str, object]) -> str:
+            return gemini.chat(
+                gemini_pin,
+                system,
+                user,
+                schema,
+                sensitivity=sensitivity,
+                remote_enabled=remote_enabled,
+                audit=audit,
+            )
+
+        return Provider(
+            remote_gemini, f"gemini:{gemini_pin.name}@{gemini_pin.cli_version}", remote=True
         )
     cursor = CursorCliClient(api_key=os.environ.get("CURSOR_API_KEY"))
     cursor_pin = cursor.pin(model)

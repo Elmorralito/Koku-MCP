@@ -87,8 +87,8 @@ LABELS: Final[Mapping[Sensitivity, LabelRule]] = {
     Sensitivity.SEALED: _SEALED,
 }
 
-#: Declared copy of ``mining.cli_provider.MODEL_CLIS`` (ADR-066); a test keeps them equal.
-MODEL_CLIS: Final = frozenset({"claude", "cursor-agent", "copilot"})
+#: Declared copy of ``mining.cli_provider.MODEL_CLIS`` (ADR-073); a test keeps them equal.
+MODEL_CLIS: Final = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
 
 #: Turns older than this many days are forgotten through the normal forget cascade. ``0`` turns
 #: the limit off. Set per environment with ``memory.retention.max_age_days``.
@@ -226,6 +226,47 @@ def preserve(label: Sensitivity | str, *, allow_sensitive: bool) -> bool:
 def count(gate: Gate, decision: Decision, n: int = 1, *, label: str = "-") -> None:
     """Record ``n`` decisions of a gate that does not depend on a label (store, boundary...)."""
     TALLY.record(gate, label, decision, n)
+
+
+def plugin_locality(
+    label: Sensitivity | str,
+    locality: str,
+    *,
+    kind: str = "connector",
+    remote_approved: bool = False,
+    allow_sealed_local_index: bool = False,
+) -> Decision:
+    """Fail-closed ``Locality x Sensitivity`` gate for plugins (M2 §4.2, ADR-072).
+
+    - ``sealed``: denied for all synthesis & connector plugins regardless of locality; allowed
+      only for ``local_in_process`` embedding/rerank when ``allow_sealed_local_index=True``.
+    - ``confidential`` / ``personal``: allowed for local localities; hard-denied
+      (``CTX-SEC-061``) for ``remote_network``.
+    - ``public`` / ``internal``: allowed locally, and remotely only with ``remote_approved=True``.
+    """
+    resolved = _label(label)
+    is_remote = locality == "remote_network"
+    is_local = locality in ("local_in_process", "local_subprocess", "local_loopback")
+    gate = Gate.REMOTE if is_remote else Gate.CONNECTOR
+
+    if resolved == Sensitivity.SEALED:
+        if (
+            locality == "local_in_process"
+            and kind in ("embedding", "rerank")
+            and allow_sealed_local_index
+        ):
+            decision = ALLOWED
+        else:
+            decision = Decision(allowed=False, code="CTX-SEC-061")
+    elif not rule(resolved).remote:
+        decision = ALLOWED if is_local else Decision(allowed=False, code="CTX-SEC-061")
+    elif is_local or (is_remote and remote_approved):
+        decision = ALLOWED
+    else:
+        decision = Decision(allowed=False, code="remote_disabled")
+
+    TALLY.record(gate, resolved.value, decision)
+    return decision
 
 
 def describe() -> dict[str, object]:

@@ -73,7 +73,7 @@ BLOCKED = [
     "cd /tmp && codex exec hi",
     'x=$(llm "hi")',
     "env FOO=1 sudo aider",
-    "npx -y @google/gemini-cli -p hi",
+    "npm i @mistralai/mistralai",
     "npx @openai/codex@latest",
     "pipx run aider-chat",
     "uv tool run llm",
@@ -99,6 +99,8 @@ ALLOWED = [
     "claude -p 'summarize'",
     "cursor-agent -p hi",
     "copilot -p hi",
+    "gemini -p hi",
+    "npx -y @google/gemini-cli -p hi",
     "pip install -r requirements.txt",
     "poetry add --group dev pytest",
     "npm install",
@@ -130,6 +132,7 @@ def test_claude_web_fetch_and_mcp() -> None:
     assert hook.decide("claude", other) == ""
     assert hook.decide("claude", {"tool_name": "mcp__ollama-mcp__generate", "tool_input": {}})
     assert hook.decide("claude", {"tool_name": "mcp__codex__codex", "tool_input": {}})
+    assert hook.decide("claude", {"tool_name": "mcp__gemini__chat", "tool_input": {}})
     assert hook.decide("claude", {"tool_name": "mcp__koku__ctx_recall", "tool_input": {}}) == ""
     assert hook.decide("claude", {"tool_name": "mcp__atlassian__getJiraIssue"}) == ""
     assert hook.decide("claude", {"tool_name": "Read", "tool_input": {"file_path": "x"}}) == ""
@@ -138,7 +141,7 @@ def test_claude_web_fetch_and_mcp() -> None:
 def test_claude_exit_codes() -> None:
     refused = _run("claude", {"tool_name": "Bash", "tool_input": {"command": "ollama list"}})
     assert refused.returncode == 2
-    assert "ADR-066" in refused.stderr
+    assert "ADR-073" in refused.stderr
     allowed = _run("claude", {"tool_name": "Bash", "tool_input": {"command": "ls"}})
     assert allowed.returncode == 0
     assert allowed.stdout == ""
