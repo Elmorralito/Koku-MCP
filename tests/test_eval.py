@@ -73,9 +73,10 @@ def test_live_eval_writes_private_outputs_only(
     finally:
         os.umask(old)
     assert out_dir.is_relative_to(out / PRIVATE)
-    assert out_dir.stat().st_mode & 0o077 == 0
-    for name in ("questions.jsonl", "results.json", "pointers_to_label.jsonl"):
-        assert (out_dir / name).stat().st_mode & 0o077 == 0
+    if os.name != "nt":
+        assert out_dir.stat().st_mode & 0o077 == 0
+        for name in ("questions.jsonl", "results.json", "pointers_to_label.jsonl"):
+            assert (out_dir / name).stat().st_mode & 0o077 == 0
     assert report.boundary == "one project"
     assert report.questions.get("echo", 0) >= 1
     metrics = report.per_encoder["hash-768-v1"]
@@ -152,7 +153,8 @@ def test_frozen_set_round_trip_and_human_edits(tmp_path: Path, corpus: Corpus) -
     out = tmp_path / "repo"
     first, _ = _run(corpus, out, freeze=True, holdout=0.0)
     frozen = out / PRIVATE / FROZEN
-    assert frozen.stat().st_mode & 0o077 == 0
+    if os.name != "nt":
+        assert frozen.stat().st_mode & 0o077 == 0
     rows = [json.loads(line) for line in frozen.read_text().splitlines()]
     echo = next(r for r in rows if r["type"] == "echo")
     echo["text"], echo["origin"] = "where do the ledger exports go?", "human"
