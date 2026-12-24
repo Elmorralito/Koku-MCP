@@ -482,7 +482,7 @@ def test_koku_policy_commands(
     args = ["policy", "boundary", "add", str(corpus.root.parent), "--root", str(corpus.root)]
     assert policy_cli.run(engine, parser.parse_args(args)) == 0
     out = capsys.readouterr().out
-    assert str(corpus.root.parent) in out
+    assert json.dumps(str(corpus.root.parent)) in out
     assert "exactly" in out
     with pytest.raises(EngineError, match="CTX-QRY-002"):
         policy_cli.run(
