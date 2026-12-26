@@ -73,7 +73,7 @@ SCHEMA: Mapping[str, object] = {
     "required": ["pointers"],
 }
 
-_TIER_TRUST = {"T0": 0.9, "claude": 0.5, "cursor": 0.5, "copilot": 0.5}
+_TIER_TRUST = {"T0": 0.9, "claude": 0.5, "cursor": 0.5, "gemini": 0.5}
 #: A pointer that quotes the assistant is an AI draft, not the user's word (ADR-008 author kind).
 _ASSISTANT_FACTOR = 0.5
 

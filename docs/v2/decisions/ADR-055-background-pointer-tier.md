@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-055: Pointers are made in the background by a low-cost tier; retrieval stays model-free
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Amends v1 overview §6 ("No model
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Amends v1 overview §6 ("No model
 call on the retrieval path") and ADR-005 (tiers).
 
 ## Context

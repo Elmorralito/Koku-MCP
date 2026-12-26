@@ -50,7 +50,7 @@ def test_remote_gate(label: Sensitivity, remote_enabled: bool) -> None:
     [
         ("claude", True),
         ("cursor-agent", True),
-        ("copilot", True),
+        ("copilot", False),
         ("gemini", True),
         ("/usr/local/bin/claude", True),
         ("ollama", False),

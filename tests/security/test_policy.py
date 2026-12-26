@@ -78,12 +78,12 @@ def test_an_unknown_label_fails_closed() -> None:
 def test_the_declared_model_clis_are_the_enforced_ones() -> None:
     # ADR-073 enforcement stays in cli_provider; the declaration must never drift from it.
     assert policy.MODEL_CLIS == cli_provider.MODEL_CLIS
-    assert policy.describe()["model_clis"] == ["claude", "copilot", "cursor-agent", "gemini"]
+    assert policy.describe()["model_clis"] == ["claude", "cursor-agent", "gemini"]
 
 
 def test_the_remote_gate_has_no_label_escape_hatch() -> None:
     assert "allow_labels" not in inspect.signature(remote_gate.authorize_remote).parameters
-    for name in ("ClaudeCliClient", "CursorCliClient", "CopilotCliClient", "GeminiCliClient"):
+    for name in ("ClaudeCliClient", "CursorCliClient", "GeminiCliClient"):
         chat = getattr(cli_provider, name).chat
         assert "allow_labels" not in inspect.signature(chat).parameters, name
 
@@ -123,7 +123,7 @@ def test_every_gate_is_described() -> None:
         "remote": "never",
         "preserve": "opt_in",
     }
-    assert described["model_clis"] == ["claude", "copilot", "cursor-agent", "gemini"]
+    assert described["model_clis"] == ["claude", "cursor-agent", "gemini"]
     assert {g.value for g in Gate} == {
         "store",
         "recall",

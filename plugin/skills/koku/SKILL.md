@@ -58,7 +58,7 @@ and `ctx_record` what you found.
   was there. Never ask the user to repeat it.
 - A pointer is an inference with evidence, never a rule: trust below 0.7 is a lead.
 - You cannot opt sources in, ingest, or forget through MCP; tell the user to run
-  `koku sources enable claude-code` (or `cursor`, `gemini-cli`, `copilot-cli`, `antigravity`),
+  `koku sources enable claude-code` (or `cursor`, `gemini-cli`, `antigravity`),
   `koku ingest`, `koku learn "<fact>"`, or `koku memory forget ID`.
 
 ## Intelligent Workspace & Orchestration (Consolidated 7-Tool MCP)

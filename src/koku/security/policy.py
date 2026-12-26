@@ -88,7 +88,7 @@ LABELS: Final[Mapping[Sensitivity, LabelRule]] = {
 }
 
 #: Declared copy of ``mining.cli_provider.MODEL_CLIS`` (ADR-073); a test keeps them equal.
-MODEL_CLIS: Final = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
+MODEL_CLIS: Final = frozenset({"claude", "cursor-agent", "gemini"})
 
 #: Turns older than this many days are forgotten through the normal forget cascade. ``0`` turns
 #: the limit off. Set per environment with ``memory.retention.max_age_days``.

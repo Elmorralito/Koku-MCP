@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-072: One declared policy, and tuning recall in the agent↔MCP loop
 
-**Status:** Proposed (2026-11-18), legacy-item. Answers spike Q2 (encoder), Q3 (redaction), Q4
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; D3 Presidio opt-in, D9 hashing default, D12 HNSW deferred). Original draft (2026-11-18). Answers spike Q2 (encoder), Q3 (redaction), Q4
 (remote tier) and Q5 (boundary), and open question 7 (retention) of `../00-status-review.md`.
 The owner decided Q4, Q5 and retention. **To confirm:** Q2 (D9), Q3 (D3) and HNSW (D12) are
 the author's calls, from the measurements below. Numbers: `../07-evaluation.md` §5.
