@@ -349,7 +349,7 @@ def test_tick_survives_any_background_error(
         engine.close()
 
 
-#: ADR-066: koku reaches a model only through the claude, cursor-agent or copilot CLI.
+#: ADR-073: koku reaches a model only through the claude, cursor-agent or gemini CLI.
 MODEL_SDKS = (
     "openai",
     "anthropic",

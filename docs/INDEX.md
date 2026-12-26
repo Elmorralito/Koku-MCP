@@ -66,6 +66,6 @@ All `Proposed — assumed in owner's absence` (2026-11-12).
 
 - **Release / CI:** Merge `feat/port-repurpose-m1-m4` into `main` and execute the first `main`-only release tag (`v0.1.0`) via `python-semantic-release` (`tag-release.yml` / `release.yml`).
 - **ADR confirmations:** `ADR-073` is `Accepted`; owner to confirm/accept `ADR-055`–`063`, `ADR-070`, and `ADR-072` (D3 Presidio opt-in, D9 hashing default, D12 HNSW deferred).
-- **Live tool & security verification:** Test `copilot` CLI provider against an installed binary; verify Cursor elicitation and Cursor/Copilot guardrail hooks in those tools; record loopback UI/policy security sign-off (`S-01`–`S-12`, `G-01`–`G-06`) and P1 manual QA results.
+- **Live tool & security verification:** Verify Cursor elicitation and Cursor guardrail hook behavior; record loopback UI/policy security sign-off (`S-01`–`S-12`, `G-01`–`G-06`) and P1 manual QA results. (Copilot is temporarily removed per owner decision, 2026-12-26.)
 - **Evaluation & perf:** Build a human-paraphrased eval set and measure T0 pointer precision; address unmet `frozen-v2` hard `recall@5` and abstention targets (`v2/07-evaluation.md`); record post-M4 `KOKU_PERF=1` baselines.
 - **Deferred items:** HNSW/`vss` vector index (`ADR-072` D12), default-on Presidio (`R2-01`), user-presence approval gate (`R2-04`), and PyPI publishing (`RELEASING.md`).

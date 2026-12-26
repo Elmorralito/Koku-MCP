@@ -5,7 +5,6 @@ Manages user-local MCP entries for:
 - ``cursor`` (``~/.cursor/mcp.json``)
 - ``gemini_cli`` (``~/.gemini/settings.json``)
 - ``antigravity`` (``~/.gemini/config/mcp_config.json``)
-- ``copilot`` (``~/.copilot/mcp-config.json``)
 
 All merges are non-destructive: only the ``mcpServers.koku`` entry is written or removed, and
 user-local config files are hardened with ``0o600`` on POSIX via :mod:`koku.security.fs_acl`.

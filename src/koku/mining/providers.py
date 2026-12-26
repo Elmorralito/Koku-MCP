@@ -1,7 +1,7 @@
 """Pick the model that answers extraction and pointer calls (ADR-015, ADR-032, ADR-064).
 
 koku runs no model itself. ``claude`` drives the Claude Code CLI, ``cursor`` the Cursor CLI
-and ``copilot`` the GitHub Copilot CLI, using whatever account and models the user already has.
+and ``gemini`` the Gemini CLI, using whatever account and models the user already has.
 All three are remote: they refuse unless the caller turned remote calls on, and refuse a sensitivity
 label the environment has not allowed (ADR-020). The model identity goes into every statement's
 provenance and into the cache key.

@@ -59,7 +59,7 @@ removed temporarily per owner decision 2026-12-26) on Linux, macOS, and Windows:
   - `tests/test_m2_plugins_and_transport.py` (full `Locality x Sensitivity` matrix + AST boundary
     proving zero direct plugin imports outside `services/plugins.py` and `services/membrane.py`);
   - `tests/security/test_policy.py` (single decision point + `MODEL_CLIS` sync);
-  - `tests/test_agent_hooks.py` (pre-tool guardrail sync across Claude Code, Cursor, and Copilot).
+  - `tests/test_agent_hooks.py` (pre-tool guardrail sync across Claude Code and Cursor; Copilot parity retained while paused).
 - **Pre-tool Agent Hook:** `.claude/hooks/block-external-models.py` stays active across Claude Code
   and Cursor (Copilot hook retained in repo for guardrail parity when re-enabled), blocking
   uncontracted direct model API calls, local model ports, model SDK installs into `koku-mcp`, model

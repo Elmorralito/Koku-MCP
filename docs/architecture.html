@@ -159,7 +159,7 @@
           },
           {
             id: 'copilot',
-            name: 'GitHub Copilot',
+            name: 'GitHub Copilot (paused)',
             tag: 'stdio / HTTP',
             status: 'm2',
             flows: ['recall', 'authz', 'orch', 'ingest'],
@@ -329,7 +329,7 @@
             flows: ['ingest'],
             path: 'src/koku/sources/ · services/ingest.py',
             desc: 'Incrementally reads local agent session histories and repo docs, redacts before storage, extracts episodes, and refreshes embeddings.',
-            bullets: ['Claude Code & Cursor built; Gemini/AG/Copilot M2', 'Yields cleanly between files for push hooks', 'Populates mem_context_cards & pointers'],
+            bullets: ['Claude Code, Cursor, Gemini CLI & Antigravity built', 'Yields cleanly between files for push hooks', 'Populates mem_context_cards & pointers'],
             links: ['redactor', 'brain_db', 'prj_db'],
           },
           {
@@ -369,7 +369,7 @@
             flows: ['ingest', 'orch'],
             path: 'koku.synthesis entry_points (M2)',
             desc: 'Never invoked on interactive recall. Used strictly on explicit --remote / background synthesis through allowed local CLIs or plugins.',
-            bullets: ['Built-in CLIs: claude, cursor-agent, copilot', 'Pluggable via contracts/providers.py (M2)', 'Gated by Locality × Sensitivity'],
+            bullets: ['Built-in CLIs: claude, cursor-agent, gemini', 'Pluggable via contracts/providers.py (M2)', 'Gated by Locality × Sensitivity'],
             links: ['membrane'],
           },
           {
