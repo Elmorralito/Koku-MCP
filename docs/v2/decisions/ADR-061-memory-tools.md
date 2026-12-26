@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-061: Two read-only MCP tools for memory; every write and admin action stays on the CLI
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Extends ADR-019 (contract surface).
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Extends ADR-019 (contract surface).
 
 ## Decision
 - Add `ctx_recall` and `ctx_pointers` (read-only, `readOnlyHint`), and let `ctx_get` accept memory

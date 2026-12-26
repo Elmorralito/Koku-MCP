@@ -5,5 +5,5 @@ alwaysApply: true
 
 Follow `AGENTS.md` -> "Models and agents: policy-enveloped plugin contract (ADR-073)". Core
 `koku-mcp` has zero model SDK dependencies and zero direct HTTP model API calls; built-in CLI calls
-go only through `claude`, `cursor-agent`, `copilot`, or `gemini`, and optional third-party
+go only through `claude`, `cursor-agent`, or `gemini`, and optional third-party
 synthesis plugins must run strictly through `ProviderMembrane`.

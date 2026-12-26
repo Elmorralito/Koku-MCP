@@ -41,7 +41,6 @@ ALL_HOSTS: tuple[str, ...] = (
     "cursor",
     "gemini_cli",
     "antigravity",
-    "copilot",
 )
 _STDIO_HOSTS = frozenset({"claude_code", "cursor"})
 
@@ -82,7 +81,6 @@ def host_config_paths(
         "cursor": root / ".cursor" / "mcp.json",
         "gemini_cli": root / ".gemini" / "settings.json",
         "antigravity": root / ".gemini" / "config" / "mcp_config.json",
-        "copilot": root / ".copilot" / "mcp-config.json",
     }
 
 

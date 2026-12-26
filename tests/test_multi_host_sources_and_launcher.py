@@ -1,4 +1,4 @@
-"""Offline tests for #2: Gemini CLI, Copilot CLI, Antigravity adapters, launcher, and skills."""
+"""Offline tests for #2: Gemini CLI and Antigravity adapters, launcher, and skills."""
 
 from __future__ import annotations
 
@@ -10,16 +10,14 @@ from pathlib import Path
 from koku.engine import brain
 from koku.sources.antigravity import AntigravityAdapter
 from koku.sources.base import SOURCES, ScanStats
-from koku.sources.copilot_cli import CopilotCliAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_five_sources_registered_and_aliased() -> None:
-    assert set(SOURCES) == {"claude_code", "cursor", "gemini_cli", "copilot_cli", "antigravity"}
+def test_four_sources_registered_and_aliased() -> None:
+    assert set(SOURCES) == {"claude_code", "cursor", "gemini_cli", "antigravity"}
     assert brain.source_name("gemini-cli") == "gemini_cli"
-    assert brain.source_name("copilot") == "copilot_cli"
     assert brain.source_name("antigravity") == "antigravity"
     adapters = brain.default_adapters()
     assert set(adapters) == set(SOURCES)
@@ -97,56 +95,9 @@ def test_gemini_cli_adapter_incremental_boundary_and_minimization(tmp_path: Path
     assert stats2.as_dict().get("unchanged") == 1
 
 
-def test_copilot_cli_and_antigravity_adapters_read_and_enforce_boundary(tmp_path: Path) -> None:
+def test_antigravity_adapter_reads_and_enforces_boundary(tmp_path: Path) -> None:
     proj = tmp_path / "workspace"
     proj.mkdir()
-
-    # Copilot CLI events.jsonl
-    cop_base = tmp_path / "copilot"
-    cop_sess = cop_base / "sess-cop-1"
-    cop_sess.mkdir(parents=True)
-    (cop_sess / "events.jsonl").write_text(
-        "\n".join(
-            [
-                json.dumps(
-                    {
-                        "id": "e1",
-                        "type": "user.message",
-                        "timestamp": "2026-06-01T11:00:00Z",
-                        "data": {"cwd": str(proj), "content": "Run mypy strict"},
-                    }
-                ),
-                json.dumps(
-                    {
-                        "id": "e2",
-                        "type": "tool.execution_start",
-                        "data": {
-                            "cwd": str(proj),
-                            "toolName": "bash",
-                            "arguments": {"command": "TOKEN=abc mypy src/", "path": "src/a.py"},
-                        },
-                    }
-                ),
-                json.dumps(
-                    {
-                        "id": "e3",
-                        "type": "tool.execution_result",
-                        "data": {"cwd": str(proj), "output": "must not be stored"},
-                    }
-                ),
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    cop_batches = list(CopilotCliAdapter(cop_base).scan(proj, {}, ScanStats()))
-    assert len(cop_batches) == 1
-    assert cop_batches[0].session.external_id == "sess-cop-1"
-    cop_texts = [t.text for t in cop_batches[0].turns]
-    assert "Run mypy strict" in cop_texts
-    assert "bash:mypy" in cop_texts
-    assert all("must not be stored" not in t for t in cop_texts)
-    assert all("TOKEN=abc" not in t for t in cop_texts)
 
     # Antigravity brain/<conv>/.system_generated/logs/transcript.jsonl
     agy_base = tmp_path / "agy_brain"
@@ -206,7 +157,6 @@ def test_launcher_five_host_syntax_and_shipped_skills() -> None:
         assert proc.returncode == 0
         assert "gemini" in proc.stdout
         assert "antigravity" in proc.stdout
-        assert "copilot" in proc.stdout
 
     koku_skill = (ROOT / "plugin" / "skills" / "koku" / "SKILL.md").read_text(encoding="utf-8")
     sync_skill = (ROOT / "plugin" / "skills" / "koku-sync" / "SKILL.md").read_text(encoding="utf-8")

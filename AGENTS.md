@@ -6,10 +6,10 @@
   `.github/scripts/`) carries **zero generative model SDK dependencies** and makes **zero direct
   HTTP model API calls** (no OpenAI, Anthropic, Google GenAI, Mistral, Cohere, OpenRouter, Groq,
   Ollama, vLLM, or llama.cpp SDK/API imports or dependencies in core).
-- Built-in CLI model calls go strictly through the four user-owned CLIs in `MODEL_CLIS`, run with
-  the user's own account: Claude Code (`claude -p`), Cursor (`cursor-agent -p`), GitHub Copilot
-  (`copilot`), or Gemini CLI (`gemini -p`), requiring explicit `--remote` and passing the
-  sensitivity gate (`personal`, `confidential`, and `sealed` never leave the machine).
+- Built-in CLI model calls go strictly through the three user-owned CLIs in `MODEL_CLIS`, run with
+  the user's own account: Claude Code (`claude -p`), Cursor (`cursor-agent -p`), or Gemini CLI
+  (`gemini -p`), requiring explicit `--remote` and passing the sensitivity gate (`personal`,
+  `confidential`, and `sealed` never leave the machine). Copilot is temporarily removed (2026-12-26).
 - Optional external synthesis plugins (e.g., `koku-plugin-*`) must live in separate user-installed
   packages discovered via PEP 621 entry points (`koku.synthesis`) and may execute **only** through
   `ProviderMembrane` (`src/koku/services/membrane.py`), which enforces active `authz_grants`,
@@ -26,8 +26,7 @@
   and `tests/test_agent_hooks.py`.
 - Each agent also runs one pre-tool hook, `.claude/hooks/block-external-models.py`:
   - Claude Code, from `.claude/settings.json`;
-  - Cursor, from `.cursor/hooks.json`;
-  - Copilot, from `.github/hooks/model-guardrail.json`.
+  - Cursor, from `.cursor/hooks.json`.
 
   The hook refuses uncontracted external model calls or SDK installs before they run.
 - Do not weaken any of them.

@@ -90,6 +90,7 @@ BLOCKED = [
     "podman pull docker.io/vllm/vllm-openai:latest",
     "bash -c 'ollama list'",
     "eval llm hi",
+    "copilot -p hi",
 ]
 ALLOWED = [
     "pytest -q",
@@ -98,7 +99,6 @@ ALLOWED = [
     "git log --oneline | head",
     "claude -p 'summarize'",
     "cursor-agent -p hi",
-    "copilot -p hi",
     "gemini -p hi",
     "npx -y @google/gemini-cli -p hi",
     "pip install -r requirements.txt",

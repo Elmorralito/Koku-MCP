@@ -45,13 +45,14 @@ import shlex
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 
-#: Four built-in user model CLIs (ADR-073). Allowed as CLIs; refused as MCP servers.
-MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
+#: Three built-in user model CLIs (ADR-073). Allowed as CLIs; refused as MCP servers.
+MODEL_CLIS = frozenset({"claude", "cursor-agent", "gemini"})
 #: Model runtimes and other agent CLIs. With MODEL_CLIS this is ``NOT_CONNECTORS``.
 PROGRAMS = frozenset(
     {
         "aider",
         "codex",
+        "copilot",
         "goose",
         "litellm",
         "llama-server",
@@ -391,7 +392,7 @@ def message(reason: str) -> str:
     """The refusal the agent and the person read."""
     return (
         f"Blocked by the koku model guardrail (AGENTS.md, ADR-073): this reaches {reason}. "
-        "Core koku-mcp has zero model SDKs; built-in CLI calls use claude, cursor-agent, copilot, "
+        "Core koku-mcp has zero model SDKs; built-in CLI calls use claude, cursor-agent, "
         "or gemini, and optional external synthesis plugins must go through ProviderMembrane."
     )
 

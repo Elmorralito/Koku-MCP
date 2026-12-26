@@ -392,15 +392,13 @@ def test_models_only_through_the_three_clis(monkeypatch: pytest.MonkeyPatch) -> 
     for path in SRC.rglob("*.py"):  # no model SDK or model API anywhere, mining/ included
         assert not [n for n in _imports(path) if n.startswith(MODEL_SDKS)], path
         assert not [h for h in MODEL_HOSTS if h in path.read_text("utf-8")], path
-    assert PROVIDERS == ("claude", "cursor", "copilot", "gemini")
-    assert {"claude", "cursor-agent", "copilot", "gemini"} == cli_provider.MODEL_CLIS
+    assert PROVIDERS == ("claude", "cursor", "gemini")
+    assert {"claude", "cursor-agent", "gemini"} == cli_provider.MODEL_CLIS
     with pytest.raises(MiningError, match="CTX-MIN-041"):
         make_provider("ollama", "llama3", sensitivity=Sensitivity.INTERNAL)
-    for binary in ("ollama", "/usr/local/bin/openai", "python3", "llm"):
+    for binary in ("ollama", "/usr/local/bin/openai", "python3", "llm", "copilot"):
         with pytest.raises(MiningError, match="CTX-SEC-062"):
             cli_provider.require_model_cli(binary)
-    with pytest.raises(MiningError, match="CTX-SEC-062"):
-        cli_provider.CopilotCliClient("python3")
     for command in (("ollama", "serve"), ("claude", "mcp", "serve"), ("/opt/bin/aider",)):
         with pytest.raises(RemoteError, match="CTX-SEC-062"):
             McpCaller(command)
@@ -413,19 +411,6 @@ def test_models_only_through_the_three_clis(monkeypatch: pytest.MonkeyPatch) -> 
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
 
     monkeypatch.setattr(cli_provider.subprocess, "run", fake_run)
-    client = cli_provider.CopilotCliClient(workdir=Path("/tmp"))
-    answer = client.chat(
-        client.pin("claude-haiku-4.5"), "system", "episode text", {}, remote_enabled=True
-    )
-    assert answer == "the answer"
-    argv, stdin = seen[-1]
-    assert argv[0] == "copilot"
-    assert "--deny-tool=shell" in argv
-    assert "--deny-tool=write" in argv
-    assert not any("episode text" in arg for arg in argv)  # the prompt is never in argv
-    assert stdin is not None
-    assert "episode text" in stdin
-
     gclient = cli_provider.GeminiCliClient(workdir=Path("/tmp"))
     ganswer = gclient.chat(
         gclient.pin("gemini-2.5-flash"), "system", "gemini episode", {}, remote_enabled=True

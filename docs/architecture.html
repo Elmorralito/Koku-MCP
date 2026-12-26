@@ -29,15 +29,13 @@
           <polygon points="57,79 41,60 57,60" fill="#7c3aed"/>
         </svg>
         <div class="min-w-0">
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)] m-0">Koku (`koku-mcp`) — Full System Architecture</h1>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--foreground)] m-0">Koku (`koku-mcp`) — Full System Architecture</h1>
           <p class="text-xs text-[var(--muted-foreground)] m-0">Carved in local obsidian. Shared across every agent. Click any component to inspect its role &amp; status.</p>
         </div>
       </div>
       <!-- Status legend -->
       <div class="flex flex-wrap items-center gap-3 text-xs shrink-0">
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Built (M0–M1)</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Planned (M2)</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>Planned (M3–M4)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Built (M0–M4)</span>
       </div>
     </header>
 
@@ -60,7 +58,7 @@
       <aside class="lg:col-span-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3 lg:sticky lg:top-4" id="inspector">
         <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
           <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Component Inspector</span>
-          <span id="insp-badge" class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400">Built M0–M1</span>
+          <span id="insp-badge" class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400">Built (M0–M4)</span>
         </div>
         <div>
           <h2 id="insp-title" class="text-base font-bold text-[var(--foreground)] m-0">Select any node</h2>
@@ -79,22 +77,22 @@
     </div>
 
     <!-- Bottom Flow Sequence Summary -->
-    <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+    <section class="pt-4 border-t border-[var(--border)]">
       <h3 class="text-sm font-semibold text-[var(--foreground)] m-0 mb-3">How Data &amp; Security Cross Boundaries</h3>
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+        <div class="space-y-1">
           <div class="font-semibold text-[var(--foreground)]">Single-Writer Daemon</div>
           <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Only the Koku daemon opens DuckDB vault files. POSIX uses <code>koku.sock</code> (0600); Windows uses authenticated <code>127.0.0.1</code> loopback (<code>ipc.json</code>).</p>
         </div>
-        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+        <div class="space-y-1">
           <div class="font-semibold text-[var(--foreground)]">Zero Cross-Attach Locks</div>
           <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Python-side federated fan-out reads <code>project</code>, <code>workspace</code>, and <code>brain</code> independently under per-vault <code>RLock</code>s, then fuses with RRF + overrides in memory.</p>
         </div>
-        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+        <div class="space-y-1">
           <div class="font-semibold text-[var(--foreground)]">Token-Economy First</div>
           <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">L0 default <code>budget=350</code> tok, adaptive reranker cutoff (<code>&lt;0.35</code> or <code>&gt;50%</code> drop), universal session dedup (<code>already_in_context[]</code>), and counts-only ROI ledger.</p>
         </div>
-        <div class="rounded-lg border border-[var(--border)] p-3 space-y-1">
+        <div class="space-y-1">
           <div class="font-semibold text-[var(--foreground)]">Strict Local Privacy</div>
           <p class="text-[var(--muted-foreground)] m-0 leading-relaxed">Per-project AES-256-GCM <code>data_key</code>s in encrypted <code>registry.duckdb</code>; keys live in OS Keychain / Credential Manager. Redaction runs before storage and before any remote call.</p>
         </div>
@@ -104,9 +102,9 @@
 
   <script>
     const STATUS_STYLES = {
-      built: { dot: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-500', label: 'Built (M0–M1)' },
-      m2: { dot: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-500', label: 'Planned (M2)' },
-      m34: { dot: 'bg-violet-500', badge: 'bg-violet-500/15 text-violet-500', label: 'Planned (M3–M4)' },
+      built: { dot: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-500', label: 'Built (M0–M4)' },
+      m2: { dot: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-500', label: 'Built (M2)' },
+      m34: { dot: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-500', label: 'Built (M3–M4)' },
     };
 
     const LAYERS = [
@@ -487,9 +485,9 @@
 
         return `
           <div class="space-y-1.5">
-            <div class="rounded-xl border border-[var(--border)] bg-[var(--content)] p-3 space-y-2">
+            <div class="pb-3 border-b border-[var(--border)] space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold tracking-wide text-[var(--foreground)]">${layer.title}</span>
+                <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${layer.title}</span>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-${Math.min(layer.nodes.length, 5)} gap-2">
                 ${cards}

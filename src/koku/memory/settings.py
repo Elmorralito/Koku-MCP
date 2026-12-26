@@ -22,9 +22,9 @@ from koku.security import policy
 #: (ADR-072 D5, legacy-item audit).
 MIN_AGE_DAYS = 30
 
-#: ``T0`` rules only; ``claude`` / ``cursor`` / ``copilot``: that CLI writes pointers on
-#: ``--remote`` runs (ADR-066).
-TIERS = ("T0", "claude", "cursor", "copilot")
+#: ``T0`` rules only; ``claude`` / ``cursor`` / ``gemini``: that CLI writes pointers on
+#: ``--remote`` runs (ADR-073).
+TIERS = ("T0", "claude", "cursor", "gemini")
 ENCODERS = ("auto", "hash", "bge-m3")
 
 

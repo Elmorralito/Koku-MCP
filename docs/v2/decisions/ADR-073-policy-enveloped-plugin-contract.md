@@ -7,8 +7,8 @@
 `ADR-066` locked all model calls in `koku-mcp` to three user-authenticated CLIs (`claude`,
 `cursor-agent`, `copilot`) and forbade all other model runtimes, CLIs, or SDKs. With Koku
 re-scoped as a standalone, cross-agent **Intelligent Workspace, Hive Mind, and Project Logistics
-Orchestrator** serving 5 local MCP hosts (Claude Code, Cursor, Gemini CLI, Antigravity, GitHub
-Copilot) on Linux, macOS, and Windows:
+Orchestrator** serving 4 local MCP hosts (Claude Code, Cursor, Gemini CLI, Antigravity; Copilot
+removed temporarily per owner decision 2026-12-26) on Linux, macOS, and Windows:
 
 1. Users running **Gemini CLI** (`gemini -p`) should have the same zero-SDK user-account CLI path
    as Claude Code, Cursor, and Copilot.
@@ -25,9 +25,10 @@ Copilot) on Linux, macOS, and Windows:
      contact any model API host directly.
    - Retrieval and workspace sensing stay 100% model-free and local (hashing encoder or offline
      ONNX embeddings / FlashRank reranking).
-2. **Built-in CLI Synthesis Providers (4 user-owned CLIs):**
+2. **Built-in CLI Synthesis Providers (3 user-owned CLIs):**
    - Built-in CLI model calls go strictly through `MODEL_CLIS` (`claude`, `cursor-agent`,
-     `copilot`, `gemini`), enforced by `require_model_cli` (`src/koku/mining/cli_provider.py`),
+     `gemini`; Copilot removed temporarily per owner decision 2026-12-26), enforced by
+     `require_model_cli` (`src/koku/mining/cli_provider.py`),
      with prompts piped on stdin inside an isolated throwaway working directory and gated by
      `remote_gate.authorize_remote` (`--remote` + sensitivity label check).
 3. **Optional External Synthesis Plugins via `ProviderMembrane`:**
@@ -59,7 +60,8 @@ Copilot) on Linux, macOS, and Windows:
     proving zero direct plugin imports outside `services/plugins.py` and `services/membrane.py`);
   - `tests/security/test_policy.py` (single decision point + `MODEL_CLIS` sync);
   - `tests/test_agent_hooks.py` (pre-tool guardrail sync across Claude Code, Cursor, and Copilot).
-- **Pre-tool Agent Hook:** `.claude/hooks/block-external-models.py` stays active across Claude Code,
-  Cursor, and Copilot, blocking uncontracted direct model API calls, local model ports, model SDK
-  installs into `koku-mcp`, model containers, and model/agent MCP servers while permitting the 4
-  built-in user CLIs (`claude`, `cursor-agent`, `copilot`, `gemini`).
+- **Pre-tool Agent Hook:** `.claude/hooks/block-external-models.py` stays active across Claude Code
+  and Cursor (Copilot hook retained in repo for guardrail parity when re-enabled), blocking
+  uncontracted direct model API calls, local model ports, model SDK installs into `koku-mcp`, model
+  containers, and model/agent MCP servers while permitting the 3 built-in user CLIs (`claude`,
+  `cursor-agent`, `gemini`).

@@ -1,5 +1,9 @@
 # [AI-DRAFT] koku v1 readiness review
 
+> **Historical snapshot (pre-M0–M4).** This review predates M0–M4 (`v2/12-intelligent-workspace-architecture.md`)
+> and `ADR-073` (which superseded `ADR-066`). Keep for audit history; see `docs/INDEX.md` ("Post-M4 open items")
+> for the current remaining items.
+
 *2026-11-23. Written with Claude Code against legacy-item and its two testing-strategy comments.
 Review before relying on it. Everything below was checked on the date above; re-check before
 acting.*

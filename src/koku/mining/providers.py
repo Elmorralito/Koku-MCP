@@ -18,7 +18,6 @@ from pathlib import Path
 
 from koku.mining.cli_provider import (
     ClaudeCliClient,
-    CopilotCliClient,
     CursorCliClient,
     GeminiCliClient,
 )
@@ -27,7 +26,7 @@ from koku.mining.remote_gate import AuditLog, authorize_remote
 from koku.model.enums import Sensitivity
 
 #: Built-in CLI model providers (ADR-073): each one is a vendor CLI run with the user's account.
-PROVIDERS = ("claude", "cursor", "copilot", "gemini")
+PROVIDERS = ("claude", "cursor", "gemini")
 #: ``(system, user, schema) -> raw model output``.
 ChatFn = Callable[[str, str, Mapping[str, object]], str]
 
@@ -74,24 +73,6 @@ def make_provider(
             )
 
         return Provider(remote_claude, f"claude:{pin.name}@{pin.cli_version}", remote=True)
-    if name == "copilot":
-        copilot = CopilotCliClient()
-        copilot_pin = copilot.pin(model)
-
-        def remote_copilot(system: str, user: str, schema: Mapping[str, object]) -> str:
-            return copilot.chat(
-                copilot_pin,
-                system,
-                user,
-                schema,
-                sensitivity=sensitivity,
-                remote_enabled=remote_enabled,
-                audit=audit,
-            )
-
-        return Provider(
-            remote_copilot, f"copilot:{copilot_pin.name}@{copilot_pin.cli_version}", remote=True
-        )
     if name == "gemini":
         gemini = GeminiCliClient()
         gemini_pin = gemini.pin(model)

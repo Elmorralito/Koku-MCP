@@ -1,6 +1,7 @@
 # [AI-DRAFT] 00 — Status review: v1 as built, and v2 as delivered
 
-*Historical v2 status review. Legacy v1 docs referenced below were removed during M0.*
+*Historical v2 status review (predates M0–M4, `v2/12-intelligent-workspace-architecture.md`,
+`ADR-067` Poetry, and `ADR-073`). Legacy v1 docs referenced below were removed during M0.*
 
 ## 1. Summary (v1 at `c126d27`)
 

@@ -35,10 +35,10 @@ from koku.model.enums import Sensitivity
 from koku.security import policy
 
 _UNAVAILABLE = "CTX-MIN-040"
-#: The four built-in programs koku may run to reach a model (ADR-073): the user's own Claude Code,
-#: Cursor, GitHub Copilot, or Gemini CLI. Optional third-party synthesis plugins live outside core
+#: The three built-in programs koku may run to reach a model (ADR-073): the user's own Claude Code,
+#: Cursor, or Gemini CLI. Optional third-party synthesis plugins live outside core
 #: and run strictly through ``ProviderMembrane``; any other binary here is refused before exec.
-MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
+MODEL_CLIS = frozenset({"claude", "cursor-agent", "gemini"})
 #: These CLIs have no schema-constrained mode (docs/v1/17 §3), so the schema and its field
 #: meanings must be spelled out in the prompt text, not merely attached as data.
 _SCHEMA_PREAMBLE = (
@@ -61,12 +61,12 @@ class CliModel:
 
 
 def require_model_cli(binary: str) -> None:
-    """Refuse (``CTX-SEC-062``) any model program but the four allowed CLIs (ADR-073)."""
+    """Refuse (``CTX-SEC-062``) any model program but the three allowed CLIs (ADR-073)."""
     if Path(binary).name not in MODEL_CLIS:
         policy.count(policy.Gate.MODEL_CLI, policy.Decision(allowed=False, code="not_a_model_cli"))
         raise MiningError(
             "CTX-SEC-062",
-            "built-in CLI models run only through claude, cursor-agent, copilot, or gemini",
+            "built-in CLI models run only through claude, cursor-agent, or gemini",
         )
     policy.count(policy.Gate.MODEL_CLI, policy.ALLOWED)
 
@@ -286,67 +286,6 @@ class CursorCliClient:
 def _private_workdir() -> Path:
     """A 0700 directory created for this client, not the shared temp directory itself."""
     return Path(tempfile.mkdtemp(prefix="koku-cli-"))
-
-
-class CopilotCliClient:
-    """Drives the GitHub Copilot CLI (``copilot``) non-interactively (ADR-066).
-
-    The prompt is piped on stdin, which GitHub documents as starting a non-interactive session;
-    ``-s`` prints only the response and ``--no-ask-user`` never waits for a person. Shell and file
-    writes are denied (``--deny-tool``), and with no permission flags any other tool that needs
-    approval is denied as well. The process runs in an isolated empty directory. Authentication is
-    the CLI's own (its login, or ``COPILOT_GITHUB_TOKEN`` / ``GH_TOKEN``); koku reads no token.
-    Written from GitHub's CLI reference; not yet run against an installed ``copilot`` binary.
-    """
-
-    def __init__(
-        self, binary: str = "copilot", *, timeout: float = 120.0, workdir: Path | None = None
-    ) -> None:
-        require_model_cli(binary)
-        self._binary = binary
-        self._timeout = timeout
-        self._workdir = _private_workdir() if workdir is None else workdir
-
-    def pin(self, model: str) -> CliModel:
-        """Pin ``model`` (a Copilot model name, e.g. ``claude-haiku-4.5``)."""
-        return CliModel(model, _version(self._binary, "copilot cli unavailable"))
-
-    def chat(
-        self,
-        model: CliModel,
-        system: str,
-        user: str,
-        schema: Mapping[str, object],
-        *,
-        sensitivity: Sensitivity = Sensitivity.INTERNAL,
-        remote_enabled: bool = False,
-        audit: AuditLog | None = None,
-    ) -> str:
-        """One non-interactive turn. The prompt is on stdin. The gate runs before any process."""
-        authorize_remote(
-            sensitivity,
-            remote_enabled=remote_enabled,
-            audit=audit or AuditLog(),
-        )
-        prompt = f"{system}\n\n{_SCHEMA_PREAMBLE.format(schema=json.dumps(dict(schema)))}\n\n{user}"
-        argv = [
-            self._binary,
-            "-s",
-            "--no-ask-user",
-            "--model",
-            model.name,
-            "--deny-tool=shell",
-            "--deny-tool=write",
-        ]
-        body = _run(
-            argv,
-            cwd=self._workdir,
-            timeout=self._timeout,
-            unavailable_message="copilot cli call failed",
-            stdin_text=prompt,
-            json_output=False,
-        )
-        return _result(body, "copilot cli call failed")
 
 
 class GeminiCliClient:
