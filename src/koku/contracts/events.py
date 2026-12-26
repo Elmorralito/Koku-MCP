@@ -22,7 +22,6 @@ EVENT_TYPES = frozenset(
         "session.saved",
         "asset.mined",
         "files.synced",
-        "remote.pulled",
         "memory.cycled",
         "memory.source_set",  # a source opted in or out; with --forget its rows are gone
         "pointers.generated",

@@ -18,8 +18,6 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from koku.engine.keys import KeyStore, MemoryKeyStore
-from koku.engine.remote import Remotes
-from koku.resolvers.adapter import Adapter
 from koku.services.authz import AuthzService
 from koku.services.connector_sync import ConnectorSyncService
 from koku.services.encoders import Encoders
@@ -38,7 +36,6 @@ from koku.services.plugins import PluginService
 from koku.services.pointer import PointerService
 from koku.services.policy import PolicyService
 from koku.services.recall import RecallService
-from koku.services.remote import RemoteService
 from koku.services.runtime import Runtime
 from koku.services.scheduler import IDLE_SECONDS, SchedulerService
 from koku.services.session import SessionService
@@ -53,7 +50,6 @@ def build_services(
     data_dir: Path,
     keys: KeyStore,
     *,
-    remotes: Mapping[str, Adapter] | None = None,
     sources: Mapping[str, SourceAdapter] | None = None,
     embedder: Embedder | None = None,
 ) -> Services:
@@ -94,7 +90,6 @@ def build_services(
         knowledge=KnowledgeService(rt, handles, session, policy, encoders, signals),
         recall=RecallService(rt, handles, encoders, me_node, signals),
         graph=GraphService(rt, handles, me_node),
-        remote=RemoteService(rt, handles, Remotes(handles.data_dir, remotes)),
         ingest=ingest,
         pointer=PointerService(rt, handles, policy),
         scheduler=SchedulerService(rt, handles, ingest, orchestration),
@@ -114,7 +109,6 @@ class Engine(LocalClient):
         data_dir: Path,
         keys: KeyStore | None = None,
         *,
-        remotes: Mapping[str, Adapter] | None = None,
         sources: Mapping[str, SourceAdapter] | None = None,
         embedder: Embedder | None = None,
     ) -> None:
@@ -122,7 +116,6 @@ class Engine(LocalClient):
             build_services(
                 Path(data_dir),
                 keys if keys is not None else MemoryKeyStore(),
-                remotes=remotes,
                 sources=sources,
                 embedder=embedder,
             )

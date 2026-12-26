@@ -29,7 +29,6 @@ from koku.services.plugins import PluginService
 from koku.services.pointer import PointerService
 from koku.services.policy import PolicyService
 from koku.services.recall import RecallService
-from koku.services.remote import RemoteService
 from koku.services.runtime import Runtime
 from koku.services.scheduler import SchedulerService
 from koku.services.session import SessionService
@@ -51,7 +50,6 @@ class Services:
     knowledge: KnowledgeService
     recall: RecallService
     graph: GraphService
-    remote: RemoteService
     ingest: IngestService
     pointer: PointerService
     scheduler: SchedulerService
@@ -402,16 +400,6 @@ class LocalClient:
         """Run the pointer generator now. Counts and tokens only."""
         return self.services.pointer.run(env_id, max_tokens, remote=remote)
 
-    # -- remote ------------------------------------------------------------------------------
-
-    def remote_pull(self, env_id: str, uri: str) -> dict[str, object]:
-        """Read one remote object through the user's connector (ADR-051)."""
-        return self.services.remote.pull(env_id, uri)
-
-    def remote_recheck(self, env_id: str, *, pull_changed: bool = False) -> dict[str, object]:
-        """Re-check remote assets by change signal (ADR-051). Counts only."""
-        return self.services.remote.recheck(env_id, pull_changed=pull_changed)
-
     # -- events ------------------------------------------------------------------------------
 
     def events_poll(
@@ -425,5 +413,4 @@ class LocalClient:
         with self.services.runtime.lock:
             self.services.policy.flush()  # never raises: it keeps the counts and returns 0
             self.services.events.close()
-            self.services.remote.close()
             self.services.handles.close()

@@ -112,12 +112,6 @@ class Client(Protocol):
     def purge(self, env_id: str) -> Mapping[str, object]:
         """Delete ``env_id``: its registry entry with the key, and its files. Ids only."""
 
-    def remote_pull(self, env_id: str, uri: str) -> Mapping[str, object]:
-        """Read one remote object through the user's connector (ADR-051). Mined text is content."""
-
-    def remote_recheck(self, env_id: str, *, pull_changed: bool = False) -> Mapping[str, object]:
-        """Re-check remote assets by change signal (ADR-051). Counts only."""
-
     def origins(self, env_id: str) -> Mapping[str, object]:
         """Assets with an operating-system download origin on record (ADR-053)."""
 
@@ -494,18 +488,6 @@ class SocketClient:
             "mine.progress",
             {"env_id": env_id, "after": after, "timeout_s": timeout_s},
             timeout=self._timeout + max(0.0, timeout_s),
-        )
-
-    def remote_pull(self, env_id: str, uri: str) -> Mapping[str, object]:
-        """Read one remote object through the user's connector. Mined text is content."""
-        return self._call("remote.pull", {"env_id": env_id, "uri": uri}, timeout=_MINING_TIMEOUT)
-
-    def remote_recheck(self, env_id: str, *, pull_changed: bool = False) -> Mapping[str, object]:
-        """Re-check remote assets by change signal. Counts only."""
-        return self._call(
-            "remote.recheck",
-            {"env_id": env_id, "pull_changed": pull_changed},
-            timeout=_MINING_TIMEOUT,
         )
 
     def origins(self, env_id: str) -> Mapping[str, object]:
