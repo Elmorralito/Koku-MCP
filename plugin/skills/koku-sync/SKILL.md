@@ -7,7 +7,7 @@ description: >
 
 # koku-sync (Tier-2 External Connector Sync)
 
-When your host (Claude, Cursor, Gemini CLI, Antigravity, or Copilot) has native access to
+When your host (Claude, Cursor, Gemini CLI, or Antigravity) has native access to
 GitHub, Jira, Linear, Confluence, or Slack, use this workflow to synchronize updates into the
 active local `koku` project vault so every other local agent shares the same project board.
 

@@ -33,7 +33,6 @@ from koku.security import policy
 from koku.sources.antigravity import AntigravityAdapter
 from koku.sources.base import SOURCES, Adapter, expand, sha256_hex
 from koku.sources.claude_code import ClaudeCodeAdapter
-from koku.sources.copilot_cli import CopilotCliAdapter
 from koku.sources.cursor import CursorAdapter, connect_ro
 from koku.sources.gemini_cli import GeminiCliAdapter
 from koku.storage.environment import EnvironmentFile
@@ -49,9 +48,6 @@ SOURCE_ALIASES = {
     "gemini": "gemini_cli",
     "gemini-cli": "gemini_cli",
     "gemini_cli": "gemini_cli",
-    "copilot": "copilot_cli",
-    "copilot-cli": "copilot_cli",
-    "copilot_cli": "copilot_cli",
     "antigravity": "antigravity",
 }
 
@@ -60,14 +56,13 @@ def default_adapters() -> dict[str, Adapter]:
     """Adapters on the user's real locations.
 
     ``KOKU_CLAUDE_PROJECTS``, ``KOKU_CURSOR_USER``, ``KOKU_CURSOR_HOME``,
-    ``KOKU_GEMINI_SESSIONS``, ``KOKU_COPILOT_SESSIONS``, and ``KOKU_ANTIGRAVITY_BRAIN`` override
+    ``KOKU_GEMINI_SESSIONS`` and ``KOKU_ANTIGRAVITY_BRAIN`` override
     them (tests, throwaway engines).
     """
     claude = os.environ.get("KOKU_CLAUDE_PROJECTS")
     cursor_user = os.environ.get("KOKU_CURSOR_USER")
     cursor_home = os.environ.get("KOKU_CURSOR_HOME")
     gemini = os.environ.get("KOKU_GEMINI_SESSIONS")
-    copilot = os.environ.get("KOKU_COPILOT_SESSIONS")
     antigravity = os.environ.get("KOKU_ANTIGRAVITY_BRAIN")
     return {
         "claude_code": ClaudeCodeAdapter(Path(claude) if claude else None),
@@ -75,7 +70,6 @@ def default_adapters() -> dict[str, Adapter]:
             Path(cursor_user) if cursor_user else None, Path(cursor_home) if cursor_home else None
         ),
         "gemini_cli": GeminiCliAdapter(Path(gemini) if gemini else None),
-        "copilot_cli": CopilotCliAdapter(Path(copilot) if copilot else None),
         "antigravity": AntigravityAdapter(Path(antigravity) if antigravity else None),
     }
 

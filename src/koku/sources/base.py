@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-SOURCES = ("claude_code", "cursor", "gemini_cli", "copilot_cli", "antigravity")
+SOURCES = ("claude_code", "cursor", "gemini_cli", "antigravity")
 
 
 @dataclass(frozen=True, slots=True)

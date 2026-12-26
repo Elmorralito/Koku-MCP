@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-058: Vector similarity is the main ranking signal; FTS is the fallback; trust and sufficiency still apply
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Amends ADR-004 (indexing),
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Amends ADR-004 (indexing),
 ADR-013 (Phase 1: no vector stage) and clarifies v1 overview §6.
 
 ## Context

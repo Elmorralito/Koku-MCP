@@ -1,7 +1,7 @@
 """Bind the model that writes pointers (ADR-055, ADR-064).
 
 The tier is ``claude`` (Claude Code CLI, default model Claude Haiku 5.5), ``cursor`` (Cursor
-CLI) or ``copilot`` (GitHub Copilot CLI); the last two use the model named in the config. koku
+CLI) or ``gemini`` (Gemini CLI); the last two use the model named in the config. koku
 runs no model itself, so each sends redacted episode text off the machine: it needs
 ``remote=True``, which only an explicit user command passes (never the background cycle or a
 config file), and the gate runs with an empty allow-list, so only ``public`` and ``internal``

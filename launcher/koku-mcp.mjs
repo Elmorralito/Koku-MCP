@@ -38,7 +38,7 @@ const SCOPES = {
   project: "shared through the repository",
   user: "you, in every project",
 };
-const HOSTS = ["claude", "cursor", "gemini", "antigravity", "copilot"];
+const HOSTS = ["claude", "cursor", "gemini", "antigravity"];
 
 const OPTIONS = {
   install: {
@@ -74,7 +74,7 @@ commands:
 
 install and uninstall options:
   --root DIR           the project (default: the git top level, else the current directory)
-  --host LIST          claude, cursor, gemini, antigravity, copilot, all or none (default: detected)
+  --host LIST          claude, cursor, gemini, antigravity, all or none (default: detected)
   --scope SCOPE        local (default: only you, only this project), project (files to
                        commit) or user (you, in every project)
   --dry-run            print every change without making it
@@ -203,7 +203,6 @@ function hostFound(host) {
   if (host === "cursor") return existsSync(join(homedir(), ".cursor")) || which("cursor") !== null || cursorCli();
   if (host === "gemini") return which("gemini") !== null || existsSync(join(homedir(), ".gemini", "settings.json"));
   if (host === "antigravity") return existsSync(join(homedir(), ".gemini", "config"));
-  if (host === "copilot") return which("copilot") !== null || existsSync(join(homedir(), ".copilot"));
   return false;
 }
 
@@ -356,7 +355,7 @@ function registerCursor(target, shim, out) {
 function genericHostConfig(host, target) {
   if (host === "gemini") return join(target.home, ".gemini", "settings.json");
   if (host === "antigravity") return join(target.home, ".gemini", "config", "mcp_config.json");
-  return join(target.home, ".copilot", "mcp-config.json");
+  throw new Error(`Unsupported host: ${host}`);
 }
 
 function registerGenericHost(host, target, shim, out) {

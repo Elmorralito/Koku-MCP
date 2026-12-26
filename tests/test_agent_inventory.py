@@ -81,7 +81,7 @@ def test_named_sources_follow_the_agents_that_have_them() -> None:
             return 0, "atlassian: not loaded (needs approval)\n"
         return 1, ""
 
-    body = collect(run, installed=lambda name: name != "copilot")
+    body = collect(run, installed=lambda name: name != "gemini")
     sources = {row["id"]: row for row in body["sources"]}
     assert sources["slack"]["available"] is True
     assert "Connected on Claude Code" in sources["slack"]["where"]

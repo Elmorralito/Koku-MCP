@@ -73,7 +73,7 @@ _STATIC = {
     "/demo.js": ("text/javascript; charset=utf-8", DEMO_JS),
 }
 #: The agent CLIs that may run a model for a remote pass (ADR-066). They are never connectors.
-_MODEL_CLIS = (("claude", "Claude Code"), ("cursor-agent", "Cursor"), ("copilot", "GitHub Copilot"))
+_MODEL_CLIS = (("claude", "Claude Code"), ("cursor-agent", "Cursor"), ("gemini", "Gemini CLI"))
 #: The longest query text ``/api/recall/explain`` accepts (the engine clips at 2,000).
 MAX_QUERY = 2000
 #: Connections served at once; more are closed at once (a local flood cannot pile up threads).

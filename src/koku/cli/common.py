@@ -32,9 +32,9 @@ PHRASES = {
     "CTX-STO-072": "a data file could not be copied (is the disk full?); nothing changed",
     "CTX-SEC-061": "models run through your Claude Code or Cursor CLI and the text leaves this "
     "machine; add --remote (only public and internal content is sent)",
-    "CTX-MIN-040": "the claude, cursor-agent or copilot CLI is not installed or not signed in "
+    "CTX-MIN-040": "the claude, cursor-agent or gemini CLI is not installed or not signed in "
     "(cursor-agent also needs CURSOR_API_KEY)",
-    "CTX-SEC-062": "models run only through the claude, cursor-agent or copilot CLI (ADR-066)",
+    "CTX-SEC-062": "models run only through the claude, cursor-agent or gemini CLI (ADR-073)",
     "CTX-MIN-041": "source was rejected",
     "CTX-MIN-042": "source is too large",
     "CTX-MIN-043": "source type is not supported in phase 1",

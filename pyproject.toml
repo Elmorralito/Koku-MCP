@@ -56,7 +56,6 @@ mining = ["sentence-transformers>=3; sys_platform == 'darwin' and platform_machi
 [project.entry-points."koku.synthesis"]
 cli_claude = "koku.mining.cli_provider:ClaudeCliClient"
 cli_cursor = "koku.mining.cli_provider:CursorCliClient"
-cli_copilot = "koku.mining.cli_provider:CopilotCliClient"
 cli_gemini = "koku.mining.cli_provider:GeminiCliClient"
 
 [project.entry-points."koku.embeddings"]
@@ -75,7 +74,6 @@ cli_glab = "koku.connectors.cli_adapters:GlabCliConnector"
 claude_code = "koku.sources.claude_code:ClaudeCodeAdapter"
 cursor = "koku.sources.cursor:CursorAdapter"
 gemini_cli = "koku.sources.gemini_cli:GeminiCliAdapter"
-copilot_cli = "koku.sources.copilot_cli:CopilotCliAdapter"
 antigravity = "koku.sources.antigravity:AntigravityAdapter"
 
 [project.scripts]

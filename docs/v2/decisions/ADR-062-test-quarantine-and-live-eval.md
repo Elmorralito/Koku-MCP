@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-062: v1 tests are quarantined; the live eval on real sessions is local-only
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Extends ADR-016 and ADR-024.
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Extends ADR-016 and ADR-024.
 
 ## Decision
 - The v1 suite moves to `tests/_legacy/` (git mv) and is excluded from collection

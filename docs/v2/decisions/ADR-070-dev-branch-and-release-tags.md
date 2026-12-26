@@ -1,6 +1,6 @@
 # ADR-070: A long-lived dev branch, on-demand dev pre-releases, and release tags on main
 
-**Status:** Proposed (2026-11-17). The process is in `RELEASING.md`. Publishing to PyPI
+**Status:** Superseded in part (M0, 2026-12-23): `main`-only CI and tag-only `python-semantic-release` replaced the `dev`-branch promotion flow. Original decision (2026-11-17) kept for history. Publishing to PyPI
 is out of scope here and needs its own ADR.
 
 ## Context

@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-056: Transcripts are ingested as redacted spans plus hashes; raw text is never stored
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Extends ADR-044 (Presidio labels)
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Extends ADR-044 (Presidio labels)
 and v1 12 §4 (secrets).
 
 ## Context

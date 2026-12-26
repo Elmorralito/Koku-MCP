@@ -196,10 +196,8 @@ def test_hook_user_prompt_submit_prewarms_context_cards_once(tmp_path: Path) -> 
 def test_pyproject_declares_builtin_entry_points() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     ep = data["project"]["entry-points"]
-    assert {"cli_claude", "cli_cursor", "cli_copilot", "cli_gemini"} <= set(ep["koku.synthesis"])
+    assert {"cli_claude", "cli_cursor", "cli_gemini"} <= set(ep["koku.synthesis"])
     assert {"onnx_fastembed", "hash_768"} <= set(ep["koku.embeddings"])
     assert "onnx_flashrank" in ep["koku.rerank"]
     assert {"mcp_bridge", "cli_gh", "cli_glab"} <= set(ep["koku.connectors"])
-    assert {"claude_code", "cursor", "gemini_cli", "copilot_cli", "antigravity"} <= set(
-        ep["koku.sources"]
-    )
+    assert {"claude_code", "cursor", "gemini_cli", "antigravity"} <= set(ep["koku.sources"])

@@ -10,7 +10,7 @@ Visual surfaces run strictly on local loopback (`127.0.0.1`): the **Intelligent 
 
 ## Users
 
-Engineers working across one or more repositories with **Claude Code, Cursor, Gemini CLI, Antigravity, and GitHub Copilot** who want a shared, local, encrypted second brain and project logistics orchestrator across all their local agents without re-feeding entire repositories or repeating instructions.
+Engineers working across one or more repositories with **Claude Code, Cursor, Gemini CLI, and Antigravity** who want a shared, local, encrypted second brain and project logistics orchestrator across all their local agents without re-feeding entire repositories or repeating instructions.
 
 ## Product Purpose
 
@@ -34,7 +34,7 @@ Local, encrypted, cross-platform (Linux, macOS, Windows), and yours. Every state
 ## Capabilities and Constraints
 
 - Session ingestion is opt-in, read-only, incremental, boundary-fenced, and redacted before storage.
-- Core `koku-mcp` carries zero model SDK dependencies and makes zero direct HTTP model API calls. Built-in CLI calls run only through the user's own `claude`, `cursor-agent`, `copilot`, or `gemini` CLI on explicit `--remote` runs gated by sensitivity labels, and optional external synthesis plugins execute strictly through `ProviderMembrane` (see `AGENTS.md`, `ADR-073`).
+- Core `koku-mcp` carries zero model SDK dependencies and makes zero direct HTTP model API calls. Built-in CLI calls run only through the user's own `claude`, `cursor-agent`, or `gemini` CLI on explicit `--remote` runs gated by sensitivity labels, and optional external synthesis plugins execute strictly through `ProviderMembrane` (see `AGENTS.md`, `ADR-073`).
 - Retrieval and workspace sensing stay model-free and local (optional offline ONNX embeddings/reranking with deterministic hash fallback).
 - External connectors pass through `ProviderMembrane` (`Locality x Sensitivity`, outbound/inbound redaction, SSRF/redirect and read-only argv guards).
 

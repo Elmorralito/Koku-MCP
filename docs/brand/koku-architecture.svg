@@ -78,12 +78,8 @@
   <text x="90" y="61" class="subtitle">Carved in local obsidian. Shared across every agent. · Single-writer local daemon · 3-tier encrypted DuckDB</text>
 
   <!-- Status Legend -->
-  <circle cx="745" cy="46" r="4.5" fill="#10b981"/>
-  <text x="756" y="50" class="legend">Built (M0–M1)</text>
-  <circle cx="848" cy="46" r="4.5" fill="#f59e0b"/>
-  <text x="859" y="50" class="legend">Planned (M2)</text>
-  <circle cx="945" cy="46" r="4.5" fill="#8b5cf6"/>
-  <text x="956" y="50" class="legend">Planned (M3–M4)</text>
+  <circle cx="885" cy="46" r="4.5" fill="#10b981"/>
+  <text x="896" y="50" class="legend">Built (M0–M4)</text>
 
   <!-- Layer 1: AI Agent Hosts -->
   <text x="42" y="96" class="label-layer">1 · AI AGENT HOSTS (HIVE MIND CLIENTS)</text>
@@ -99,18 +95,18 @@
     <text x="220" y="40" class="node-sub">stdio · state.vscdb</text>
 
     <rect x="408" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="424" cy="18" r="3.5" fill="#f59e0b"/>
+    <circle cx="424" cy="18" r="3.5" fill="#10b981"/>
     <text x="435" y="22" class="node-title">Gemini CLI</text>
     <text x="424" y="40" class="node-sub">stdio / HTTP · JSONL</text>
 
     <rect x="612" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="628" cy="18" r="3.5" fill="#f59e0b"/>
+    <circle cx="628" cy="18" r="3.5" fill="#10b981"/>
     <text x="639" y="22" class="node-title">Antigravity</text>
     <text x="628" y="40" class="node-sub">HTTP · transcript.jsonl</text>
 
     <rect x="816" y="0" width="192" height="54" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="832" cy="18" r="3.5" fill="#f59e0b"/>
-    <text x="843" y="22" class="node-title">GitHub Copilot</text>
+    <circle cx="832" cy="18" r="3.5" fill="#10b981"/>
+    <text x="843" y="22" class="node-title">GitHub Copilot (paused)</text>
     <text x="832" y="40" class="node-sub">stdio · events.jsonl</text>
   </g>
 
@@ -135,7 +131,7 @@
     <text x="220" y="40" class="node-sub">zero ML imports</text>
 
     <rect x="408" y="0" width="190" height="54" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="424" cy="18" r="3.5" fill="#f59e0b"/>
+    <circle cx="424" cy="18" r="3.5" fill="#10b981"/>
     <text x="435" y="22" class="node-title">Streamable HTTP</text>
     <text x="424" y="40" class="node-sub">127.0.0.1 · X-Koku-Token</text>
 
@@ -145,9 +141,9 @@
     <text x="628" y="40" class="node-sub">launchd/systemd/schtasks</text>
 
     <rect x="816" y="0" width="192" height="54" rx="10" fill="#14151a" stroke="#8b5cf6" stroke-opacity="0.6"/>
-    <circle cx="832" cy="18" r="3.5" fill="#8b5cf6"/>
-    <text x="843" y="22" class="node-title">Control Plane UI</text>
-    <text x="832" y="40" class="node-sub">Preact · Signals · Canvas</text>
+    <circle cx="832" cy="18" r="3.5" fill="#10b981"/>
+    <text x="843" y="22" class="node-title">Flight Deck UI</text>
+    <text x="832" y="40" class="node-sub">koku deck · 127.0.0.1</text>
   </g>
 
   <!-- Animated connectors L2 -> L3 -->
@@ -161,7 +157,7 @@
   <rect x="36" y="288" width="1008" height="58" rx="12" fill="#17151b" stroke="#9c8368" stroke-width="1.4" stroke-opacity="0.85"/>
   <g transform="translate(52,296)">
     <rect x="0" y="0" width="230" height="42" rx="8" fill="#14151a" stroke="#262730"/>
-    <circle cx="14" cy="15" r="3.2" fill="#f59e0b"/>
+    <circle cx="14" cy="15" r="3.2" fill="#10b981"/>
     <text x="24" y="19" class="node-title">AuthzGrant &amp; Approvals</text>
     <text x="14" y="33" class="node-sub">Interactive · R2-04 guard</text>
 
@@ -176,8 +172,8 @@
     <text x="510" y="33" class="node-sub">Pre-storage &amp; egress scrub</text>
 
     <rect x="744" y="0" width="232" height="42" rx="8" fill="#14151a" stroke="#262730"/>
-    <circle cx="758" cy="15" r="3.2" fill="#f59e0b"/>
-    <text x="768" y="19" class="node-title">ProviderMembrane (M2)</text>
+    <circle cx="758" cy="15" r="3.2" fill="#10b981"/>
+    <text x="768" y="19" class="node-title">ProviderMembrane</text>
     <text x="758" y="33" class="node-sub">Contracts + entry_points</text>
   </g>
 
@@ -201,7 +197,7 @@
     <text x="220" y="40" class="node-sub">RRF · L0 350 tok · dedup</text>
 
     <rect x="408" y="0" width="190" height="58" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="424" cy="18" r="3.5" fill="#8b5cf6"/>
+    <circle cx="424" cy="18" r="3.5" fill="#10b981"/>
     <text x="435" y="22" class="node-title">OrchestrationService</text>
     <text x="424" y="40" class="node-sub">DAG · leases · handoffs</text>
 
@@ -211,7 +207,7 @@
     <text x="628" y="40" class="node-sub">RO incremental · cards</text>
 
     <rect x="816" y="0" width="192" height="58" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="832" cy="18" r="3.5" fill="#8b5cf6"/>
+    <circle cx="832" cy="18" r="3.5" fill="#10b981"/>
     <text x="843" y="22" class="node-title">Teaching Loop v2</text>
     <text x="832" y="40" class="node-sub">ROI boost · move promote</text>
   </g>
@@ -230,12 +226,12 @@
     <text x="16" y="39" class="node-sub">CPU bi-encoder + reranker · hash-768 fallback</text>
 
     <rect x="342" y="0" width="322" height="52" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="358" cy="18" r="3.5" fill="#f59e0b"/>
+    <circle cx="358" cy="18" r="3.5" fill="#10b981"/>
     <text x="369" y="22" class="node-title">Synthesis Providers (Off Read Path)</text>
-    <text x="358" y="39" class="node-sub">claude · cursor-agent · copilot · plugins (M2)</text>
+    <text x="358" y="39" class="node-sub">claude · cursor-agent · gemini · plugins</text>
 
     <rect x="684" y="0" width="324" height="52" rx="10" fill="#14151a" stroke="#262730"/>
-    <circle cx="700" cy="18" r="3.5" fill="#8b5cf6"/>
+    <circle cx="700" cy="18" r="3.5" fill="#10b981"/>
     <text x="711" y="22" class="node-title">3-Tier Connectors (GitHub · Jira · Slack)</text>
     <text x="700" y="39" class="node-sub">MCP bridge · host snapshot sync · gh/glab CLI</text>
   </g>

@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 AGENTS = (
     ("claude", "Claude Code"),
     ("cursor-agent", "Cursor"),
-    ("copilot", "GitHub Copilot"),
+    ("gemini", "Gemini CLI"),
 )
 #: Names the focus form already offers, and the words an MCP name must contain.
 NAMED = (
@@ -50,7 +50,7 @@ def collect(run: _Run, installed: Callable[[str], bool] | None = None) -> dict[s
     agents = [
         _claude(run) if present("claude") else _absent("claude", "Claude Code"),
         _cursor(run) if present("cursor-agent") else _absent("cursor-agent", "Cursor"),
-        _copilot(present("copilot")),
+        _gemini(present("gemini")),
     ]
     return {"agents": agents, "sources": _sources(agents)}
 
@@ -110,8 +110,8 @@ def parse_plugins(text: str) -> list[str]:
     return names
 
 
-def _copilot(present: bool) -> dict[str, object]:
-    body = _absent("copilot", "GitHub Copilot")
+def _gemini(present: bool) -> dict[str, object]:
+    body = _absent("gemini", "Gemini CLI")
     if present:
         body["installed"] = True
         body["error"] = "This CLI has no plugin or MCP list."

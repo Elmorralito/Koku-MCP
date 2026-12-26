@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-060: Memory lives in the environment's encrypted file (schema v4)
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Extends ADR-002 and ADR-010.
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Extends ADR-002 and ADR-010.
 
 ## Decision
 Memory tables (`mem_*`, `03-data-model.md` §2) are added by migration 4 to each environment file.

@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-059: Behavioral memory decays, is superseded by newer contradicting memory, and can be forgotten
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12). Extends ADR-008 (trust) and
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12). Extends ADR-008 (trust) and
 v1 03 §5.1 (statuses `superseded`, `historical`).
 
 ## Context

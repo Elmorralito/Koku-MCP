@@ -1,6 +1,6 @@
 # [AI-DRAFT] ADR-063: Cursor history is read from SQLite copies, version-tolerantly, and never written
 
-**Status:** Proposed — assumed in owner's absence (2026-11-12).
+**Status:** Accepted (owner confirmed post-M4, 2026-12-26; originally drafted 2026-11-12).
 
 ## Context
 Cursor keeps chat and composer history in undocumented SQLite files whose keys and JSON shapes
