@@ -244,14 +244,6 @@ def _mined(result: object) -> Mapping[str, object]:
     return {"statements": result}
 
 
-def _env_uri(params: Mapping[str, object]) -> Call:
-    return Call((need_str(params, "env_id"), need_str(params, "uri")))
-
-
-def _recheck(params: Mapping[str, object]) -> Call:
-    return Call((need_str(params, "env_id"),), {"pull_changed": params.get("pull_changed") is True})
-
-
 def _memory_recall(params: Mapping[str, object]) -> Call:
     return Call(
         (
@@ -547,9 +539,6 @@ METHODS: tuple[MethodSpec, ...] = (
     _m("memory.status", "ingest", "memory_status", "memory_status", True, _env),
     # Pointers
     _m("admin.pointers_run", "pointer", "run", "pointers_run", True, _pointers_run),
-    # Remote resolvers (ADR-051)
-    _m("remote.pull", "remote", "pull", "remote_pull", True, _env_uri),
-    _m("remote.recheck", "remote", "recheck", "remote_recheck", True, _recheck),
     # Event feed (ADR-068): read-only, long-polls on the same socket; no network listener.
     _m(
         "events.poll",

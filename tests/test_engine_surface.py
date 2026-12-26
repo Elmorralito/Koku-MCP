@@ -19,35 +19,11 @@ from koku.engine.client import API_VERSION
 from koku.engine.errors import EngineError
 from koku.engine.keys import MemoryKeyStore
 from koku.engine.service import Engine
-from koku.resolvers.adapter import Adapter, RemoteError
-from koku.resolvers.spec import DEFAULTS
 from koku.sources.claude_code import ClaudeCodeAdapter
 from koku.vector.embed import HashingEmbedder
 from tests.support import Corpus
 
 POLICY = "| Approver | Limit |\n| --- | --- |\n| Director | 5000 |\n"
-
-
-class _FakeJira:
-    """A connector that answers ``getJiraIssue`` from memory; no process, no network."""
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def call(self, tool: str, arguments: Mapping[str, object]) -> object:
-        self.calls += 1
-        if tool != "getJiraIssue" or arguments.get("issueIdOrKey") != "ABC-1":
-            raise RemoteError("CTX-RES-050")
-        return {
-            "fields": {
-                "updated": "2026-11-01T10:00:00Z",
-                "summary": "Approval limits",
-                "description": "Directors approve purchases up to 5000.",
-            }
-        }
-
-    def close(self) -> None:
-        """Nothing to stop."""
 
 
 @pytest.fixture
@@ -63,7 +39,6 @@ def engine(tmp_path: Path, corpus: Corpus) -> Iterator[Engine]:
     eng = Engine(
         tmp_path / "data",
         MemoryKeyStore(),
-        remotes={"jira": Adapter(DEFAULTS["jira"], _FakeJira())},
         sources={"claude_code": ClaudeCodeAdapter(corpus.claude)},
         embedder=HashingEmbedder(),
     )
@@ -284,25 +259,6 @@ def test_session_start_after_compaction_resets_what_was_pushed(
     assert engine.push_context(env_id, "s1", [path])["ids"] == first["ids"]
 
 
-# -- remote resolvers (ADR-051) ------------------------------------------------------------------
-
-
-def test_remote_pull_and_recheck_through_a_fake_connector(engine: Engine, project: Path) -> None:
-    env_id = _mined(engine, project)
-    with pytest.raises(EngineError, match="CTX-RES-053"):
-        engine.remote_pull(env_id, "not an anchor")
-    with pytest.raises(EngineError, match="CTX-RES-053"):
-        engine.remote_pull(env_id, "confluence://123")
-    with pytest.raises(EngineError, match="CTX-RES-050"):
-        engine.remote_pull(env_id, "jira://XYZ-9")
-    pulled = engine.remote_pull(env_id, "jira://ABC-1")
-    assert set(pulled) == {"statements", "calls"}
-    assert isinstance(pulled["statements"], int)
-    report = engine.remote_recheck(env_id)
-    assert isinstance(report, dict)
-    assert engine.status(env_id)["assets"] == 2
-
-
 # -- pointers (ADR-055) --------------------------------------------------------------------------
 
 
@@ -324,8 +280,6 @@ def test_pointers_run_on_t0(engine: Engine, corpus: Corpus) -> None:
 EMPTY_PARAMS = {
     "admin.ping": "ok",
     "admin.purge": "CTX-QRY-002",
-    "remote.pull": "CTX-QRY-002",
-    "remote.recheck": "CTX-QRY-002",
     "origin.list": "CTX-QRY-002",
     "me.init": "ok",
     "me.add": "CTX-QRY-002",
@@ -384,8 +338,6 @@ FILLED = {
 FILLED_OUTCOMES = {
     "admin.ping": "ok",
     "admin.purge": "CTX-ENV-001",
-    "remote.pull": "CTX-ENV-001",
-    "remote.recheck": "CTX-ENV-001",
     "origin.list": "CTX-ENV-001",
     "me.init": "ok",
     "me.add": "ok",

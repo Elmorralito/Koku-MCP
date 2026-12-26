@@ -133,7 +133,6 @@ def test_the_shim_loads_no_storage_and_no_services() -> None:
 _SERVICE_EDGES = {
     "environment": set(),
     "keys": set(),
-    "remote": set(),
     "me": {"environment"},
     "session": set(),
     "knowledge": {"session"},
