@@ -13,6 +13,10 @@ import pytest
 from koku.engine.client import SocketClient
 from koku.engine.errors import EngineError
 
+pytestmark = pytest.mark.skipif(
+    not hasattr(socket, "AF_UNIX"), reason="AF_UNIX not available on Windows"
+)
+
 
 def _read(conn: socket.socket) -> None:
     buf = b""

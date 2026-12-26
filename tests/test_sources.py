@@ -50,7 +50,7 @@ def test_tool_calls_keep_name_and_paths_only(corpus: Corpus) -> None:
     batches, _ = _scan_claude(corpus)
     calls = [t for b in batches for t in b.turns if t.kind == "tool_call"]
     edit = next(t for t in calls if t.tool == "Edit")
-    assert edit.files == (f"{corpus.root}/src/ledgerly/storage.py",)
+    assert edit.files == (f"{corpus.root.as_posix()}/src/ledgerly/storage.py",)
     shell = next(t for t in calls if t.tool == "Bash")
     assert shell.text == "Bash pnpm"
 

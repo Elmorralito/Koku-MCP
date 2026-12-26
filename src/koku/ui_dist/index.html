@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koku — Control Plane</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>koku</strong>
+      <span class="muted">control plane</span>
+    </div>
+    <nav class="nav" aria-label="Primary views">
+      <button type="button" data-route="projects" class="nav-btn active">1 · Projects</button>
+      <button type="button" data-route="graph" class="nav-btn">2 · Graph</button>
+      <button type="button" data-route="inbox" class="nav-btn">3 · Inbox</button>
+      <button type="button" data-route="connections" class="nav-btn">4 · Connections</button>
+    </nav>
+    <div class="pill" id="roi-pill">Token ROI: —</div>
+  </header>
+  <main id="app" class="main"></main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

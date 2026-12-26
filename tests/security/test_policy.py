@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
+import os
 import stat
 from collections.abc import Iterator
 from datetime import timedelta
@@ -151,8 +152,9 @@ def test_the_audit_holds_codes_and_counts_only(tmp_path: Path) -> None:
         cli_provider.require_model_cli("ollama")  # the gate counts its own refusals
     assert service.flush() >= 3
     path = tmp_path / AUDIT_FILE
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     raw = path.read_text("utf-8")
     assert "CANARY" not in raw
     assert "hunter2" not in raw
@@ -480,7 +482,7 @@ def test_koku_policy_commands(
     args = ["policy", "boundary", "add", str(corpus.root.parent), "--root", str(corpus.root)]
     assert policy_cli.run(engine, parser.parse_args(args)) == 0
     out = capsys.readouterr().out
-    assert str(corpus.root.parent) in out
+    assert json.dumps(str(corpus.root.parent)) in out
     assert "exactly" in out
     with pytest.raises(EngineError, match="CTX-QRY-002"):
         policy_cli.run(
@@ -505,7 +507,8 @@ def test_the_audit_keeps_one_row_per_day_and_drops_old_days(tmp_path: Path) -> N
     rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
     assert len(rows) == 1  # the 2020 row aged out, the bad line was dropped, today's merged
     assert rows[0]["n"] == 4
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     policy.count(Gate.STORE, policy.ALLOWED)
     assert service.flush(force=False) == 0  # the tick waits for FLUSH_SECONDS
     assert policy.TALLY.snapshot()  # still counted, not lost
@@ -528,7 +531,8 @@ def test_a_damaged_audit_file_loses_no_counts_and_never_raises(tmp_path: Path) -
     assert service.audit(days=1)["decisions"][0]["n"] == 3  # type: ignore[index]
     assert service.flush() == 1
     assert not (tmp_path / "elsewhere").exists()  # the planted link was not written through
-    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700  # tightened, not just created
+    if os.name != "nt":
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700  # tightened, not just created
     rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
     assert [r["n"] for r in rows] == [3]
 
