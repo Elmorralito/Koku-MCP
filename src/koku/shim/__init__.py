@@ -482,13 +482,23 @@ def build_server(client: Client) -> MCPServer:  # noqa: PLR0915 (one closure per
     return server
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``koku-shim`` console script."""
+    args = sys.argv[1:] if argv is None else argv
+    consolidated = "--consolidated" in args
     path = socket_path()
     client = SocketClient(path)
     if not client.ping():
         sys.stderr.write(f"koku-shim: no engine on {path}; start it with `koku engine`.\n")
-    server = build_server(client)
+    if consolidated:
+        from koku.shim.consolidated import (  # noqa: PLC0415
+            SocketConsolidatedBackend,
+            build_consolidated_server,
+        )
+
+        server = build_consolidated_server(SocketConsolidatedBackend(client, _require))
+    else:
+        server = build_server(client)
     server.run(transport="stdio")
     return 0
 

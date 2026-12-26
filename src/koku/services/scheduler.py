@@ -18,6 +18,7 @@ from koku.mining import pii
 from koku.services.base import Service, locked
 from koku.services.handles import EnvironmentHandles
 from koku.services.ingest import IngestService
+from koku.services.orchestration import OrchestrationService
 from koku.services.runtime import Runtime
 from koku.storage.environment import EnvironmentFile
 from koku.storage.repos import AssetRepo
@@ -29,9 +30,16 @@ IDLE_SECONDS = 30.0
 class SchedulerService(Service):
     """Tick, warm, maintain and refresh."""
 
-    def __init__(self, rt: Runtime, handles: EnvironmentHandles, ingest: IngestService) -> None:
+    def __init__(
+        self,
+        rt: Runtime,
+        handles: EnvironmentHandles,
+        ingest: IngestService,
+        orchestration: OrchestrationService | None = None,
+    ) -> None:
         super().__init__(rt, handles)
         self._ingest = ingest
+        self._orchestration = orchestration
 
     @locked
     def maintain(self, env_id: str) -> dict[str, object]:
@@ -84,6 +92,16 @@ class SchedulerService(Service):
 
         if busy():
             return 0
+        if self._orchestration is not None:
+            with self.rt.lock, self.rt.registry_lock:
+                project_ids = [
+                    v.vault_id
+                    for v in self.handles.registry.list_vaults(vault_kind="project")
+                    if v.status == "active"
+                ]
+            for pid in project_ids:
+                with contextlib.suppress(EngineError, OSError):
+                    self._orchestration.expire_leases(pid)
         environments = self._environments()
         if not environments:
             return 0

@@ -48,9 +48,35 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Cross-platform local embeddings (FastEmbed ONNX) and reranking (FlashRank ONNX), added in M1.
-# Kept empty/minimal in M0 so the base install remains fast and offline-friendly across all 3 OSes.
+# Cross-platform local embeddings (FastEmbed ONNX) and reranking (FlashRank ONNX) are loaded
+# lazily when installed alongside koku (``pip install fastembed flashrank``), keeping poetry.lock
+# lightweight and offline-friendly across Linux, macOS, and Windows.
 mining = ["sentence-transformers>=3; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[project.entry-points."koku.synthesis"]
+cli_claude = "koku.mining.cli_provider:ClaudeCliClient"
+cli_cursor = "koku.mining.cli_provider:CursorCliClient"
+cli_copilot = "koku.mining.cli_provider:CopilotCliClient"
+cli_gemini = "koku.mining.cli_provider:GeminiCliClient"
+
+[project.entry-points."koku.embeddings"]
+onnx_fastembed = "koku.vector.onnx:FastEmbedOnnxEmbedder"
+hash_768 = "koku.vector.embed:HashingEmbedder"
+
+[project.entry-points."koku.rerank"]
+onnx_flashrank = "koku.vector.onnx:FlashRankReranker"
+
+[project.entry-points."koku.connectors"]
+mcp_bridge = "koku.connectors.mcp_bridge:McpBridgeConnector"
+cli_gh = "koku.connectors.cli_adapters:GhCliConnector"
+cli_glab = "koku.connectors.cli_adapters:GlabCliConnector"
+
+[project.entry-points."koku.sources"]
+claude_code = "koku.sources.claude_code:ClaudeCodeAdapter"
+cursor = "koku.sources.cursor:CursorAdapter"
+gemini_cli = "koku.sources.gemini_cli:GeminiCliAdapter"
+copilot_cli = "koku.sources.copilot_cli:CopilotCliAdapter"
+antigravity = "koku.sources.antigravity:AntigravityAdapter"
 
 [project.scripts]
 koku = "koku.cli:main"

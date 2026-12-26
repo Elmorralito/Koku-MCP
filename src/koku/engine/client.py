@@ -778,18 +778,34 @@ class SocketClient:
         timeout = self._timeout if timeout is None else timeout
         body = dict(params)
         body["api_version"] = API_VERSION
-        request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": body}
-        payload = json.dumps(request).encode("utf-8") + b"\n"
+        request: dict[str, object] = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": method,
+            "params": body,
+        }
+        use_loopback = self._path.suffix == ".json" or not hasattr(socket, "AF_UNIX")
         for attempt in range(_ATTEMPTS):
             sent = False
             try:
-                af_unix: int = getattr(socket, "AF_UNIX", 1)
-                with socket.socket(af_unix, socket.SOCK_STREAM) as sock:
-                    sock.settimeout(timeout)
-                    sock.connect(str(self._path))
-                    sock.sendall(payload)
-                    sent = True
-                    raw = _read_line(sock)
+                if use_loopback:
+                    desc = _read_loopback_descriptor(self._path)
+                    frame = {**request, "ipc_token": desc[1]}
+                    payload = json.dumps(frame).encode("utf-8") + b"\n"
+                    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                        sock.settimeout(timeout)
+                        sock.connect(("127.0.0.1", desc[0]))
+                        sock.sendall(payload)
+                        sent = True
+                        raw = _read_line(sock)
+                else:
+                    payload = json.dumps(request).encode("utf-8") + b"\n"
+                    with socket.socket(getattr(socket, "AF_UNIX"), socket.SOCK_STREAM) as sock:  # noqa: B009
+                        sock.settimeout(timeout)
+                        sock.connect(str(self._path))
+                        sock.sendall(payload)
+                        sent = True
+                        raw = _read_line(sock)
                 return _result(decode_message(raw))
             except OSError:
                 error = EngineError("CTX-IPC-001")
@@ -799,6 +815,21 @@ class SocketClient:
                 raise error
             time.sleep(_BACKOFF_S[min(attempt, len(_BACKOFF_S) - 1)])
         raise EngineError("CTX-IPC-001")
+
+
+def _read_loopback_descriptor(path: Path) -> tuple[int, str]:
+    """Read and validate a loopback ``ipc.json`` descriptor (strictly ``127.0.0.1``)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise EngineError("CTX-IPC-001") from exc
+    if not isinstance(data, dict) or data.get("host") != "127.0.0.1":
+        raise EngineError("CTX-IPC-001")
+    port = data.get("port")
+    token = data.get("token")
+    if not isinstance(port, int) or not (1 <= port <= 65535) or not isinstance(token, str):
+        raise EngineError("CTX-IPC-001")
+    return port, token
 
 
 def _retryable(method: str, sent: bool, attempt: int) -> bool:

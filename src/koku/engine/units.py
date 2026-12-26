@@ -98,7 +98,7 @@ def install(
         log = log_path(home)
         log.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(_plist(command, variables, log))
-        domain = f"gui/{_posix_uid()}"
+        domain = f"gui/{getattr(os, 'getuid')()}"  # noqa: B009
         target = f"{domain}/{LABEL}"
         if run(["launchctl", "print", target])[0] == 0:
             run(["launchctl", "bootout", target])
@@ -158,7 +158,7 @@ def uninstall(
     if not path.exists():
         return False
     if platform == "darwin":
-        run(["launchctl", "bootout", f"gui/{_posix_uid()}/{LABEL}"])
+        run(["launchctl", "bootout", f"gui/{getattr(os, 'getuid')()}/{LABEL}"])  # noqa: B009
         path.unlink()
         return True
     if platform == "win32":
@@ -226,11 +226,6 @@ def _windows_cmd(command: Sequence[str], variables: Mapping[str, str]) -> str:
         lines.append(f'set "{name}={value}"')
     lines.append(f'start "" /B {" ".join(_quoted(part) for part in command)}')
     return "\r\n".join(lines) + "\r\n"
-
-
-def _posix_uid() -> int:
-    getuid = getattr(os, "getuid", None)
-    return int(getuid()) if getuid is not None else 0
 
 
 def _quoted(part: str) -> str:

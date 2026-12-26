@@ -14,7 +14,10 @@ are not logged. Error responses carry a code only.
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
+import secrets
 import socket
 import threading
 from collections.abc import Mapping
@@ -24,6 +27,7 @@ from koku.contracts import API_VERSION, MethodSpec, by_wire
 from koku.engine.client import decode_message
 from koku.engine.errors import EngineError
 from koku.engine.service import Engine
+from koku.security import fs_acl
 
 #: The generated dispatch table: wire name → method spec (ADR-068).
 _METHODS: dict[str, MethodSpec] = by_wire()
@@ -40,20 +44,50 @@ class EngineServer:
         self._stop = threading.Event()
         self._pollers = threading.BoundedSemaphore(MAX_POLLERS)
         self._busy = threading.BoundedSemaphore(1)
-        af_unix: int = getattr(socket, "AF_UNIX", 1)
-        self._sock = socket.socket(af_unix, socket.SOCK_STREAM)
-        if path.exists():
-            path.unlink()
+        self._ipc_token: str | None = None
+        use_loopback = path.suffix == ".json" or not hasattr(socket, "AF_UNIX")
         path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            self._sock.bind(str(path))
-            path.chmod(0o600)
-            self._sock.listen(8)
-            self._sock.settimeout(0.2)
-        except OSError:
-            self._sock.close()
-            raise
+        if use_loopback:
+            self._ipc_token = secrets.token_hex(32)
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                self._sock.bind(("127.0.0.1", 0))
+                port = int(self._sock.getsockname()[1])
+                self._sock.listen(8)
+                self._sock.settimeout(0.2)
+                self._write_loopback_descriptor(path, port, self._ipc_token)
+            except OSError:
+                self._sock.close()
+                raise
+        else:
+            self._sock = socket.socket(getattr(socket, "AF_UNIX"), socket.SOCK_STREAM)  # noqa: B009
+            if path.exists():
+                path.unlink()
+            try:
+                self._sock.bind(str(path))
+                fs_acl.harden_private_file(path)
+                self._sock.listen(8)
+                self._sock.settimeout(0.2)
+            except OSError:
+                self._sock.close()
+                raise
         self._thread = threading.Thread(target=self._serve, name="koku-engine", daemon=True)
+
+    @staticmethod
+    def _write_loopback_descriptor(path: Path, port: int, token: str) -> None:
+        payload = json.dumps({"host": "127.0.0.1", "port": port, "token": token}).encode("utf-8")
+        scratch = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
+        fd = fs_acl.open_private_exclusive(scratch)
+        try:
+            os.write(fd, payload)
+            os.fsync(fd)
+        except Exception:
+            os.close(fd)
+            scratch.unlink(missing_ok=True)
+            raise
+        os.close(fd)
+        os.replace(scratch, path)
+        fs_acl.fsync_dir(path.parent)
 
     def start(self) -> None:
         """Begin accepting connections."""
@@ -64,6 +98,8 @@ class EngineServer:
         self._stop.set()
         self._sock.close()
         self._thread.join(timeout=2)
+        if self._ipc_token is not None and self._path.exists():
+            self._path.unlink(missing_ok=True)
 
     def _serve(self) -> None:
         while not self._stop.is_set():
@@ -95,7 +131,13 @@ class EngineServer:
     def _answer(self, conn: socket.socket, raw: bytes, *, may_block: bool) -> None:
         with conn:
             try:
-                conn.sendall(_dispatch(self._engine, raw, may_block=may_block) + b"\n")
+                reply = _dispatch(
+                    self._engine,
+                    raw,
+                    may_block=may_block,
+                    expected_token=self._ipc_token,
+                )
+                conn.sendall(reply + b"\n")
             except (OSError, EngineError):
                 return
 
@@ -138,12 +180,22 @@ def _blocking(raw: bytes) -> bool:
     return spec is not None and spec.blocking
 
 
-def _dispatch(engine: Engine, raw: bytes, *, may_block: bool = True) -> bytes:
+def _dispatch(
+    engine: Engine,
+    raw: bytes,
+    *,
+    may_block: bool = True,
+    expected_token: str | None = None,
+) -> bytes:
     try:
         request = decode_message(raw)
     except EngineError as exc:
         return _error(None, exc.code)
     req_id = request.get("id")
+    if expected_token is not None:
+        supplied = request.get("ipc_token")
+        if not isinstance(supplied, str) or not hmac.compare_digest(supplied, expected_token):
+            return _error(req_id, "CTX-IPC-AUTH")
     method = request.get("method")
     params_raw = request.get("params", {})
     if not isinstance(method, str) or not isinstance(params_raw, dict):

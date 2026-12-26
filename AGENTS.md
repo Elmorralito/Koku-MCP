@@ -1,26 +1,33 @@
 # Agent rules for koku-mcp
 
-## Models and agents: CLI only (hard rule, ADR-066)
+## Models and agents: policy-enveloped plugin contract (hard rule, ADR-073; supersedes ADR-066)
 
-- Every model call, by koku and by any agent working on this repository, goes through one of
-  three CLIs, run with the user's own account: the Claude Code CLI (`claude -p`), the Cursor
-  CLI (`cursor-agent -p`) or the GitHub Copilot CLI (`copilot`).
-- Never connect to any other model or agent: no model SDK or HTTP model API (OpenAI, Anthropic
-  API, Google, Mistral, Cohere, OpenRouter, Groq, ...), no local model runtime (Ollama, LM
-  Studio, vLLM, llama.cpp, ...), no other agent CLI (aider, codex, gemini, goose, `llm`, ...),
-  and no MCP server that is a model or an agent. Not in code, scripts, tests, hooks or commands.
-- A model call koku makes is remote: it needs the user's explicit `--remote` and passes the
-  sensitivity gate (`personal`, `confidential` and `sealed` never leave the machine).
-- Local embeddings (the hashing encoder, or BGE-M3 loaded offline) are not model calls; they
-  stay on the machine.
-- Enforced in code by `MODEL_CLIS` / `require_model_cli` (`src/koku/mining/cli_provider.py`)
-  and `NOT_CONNECTORS` (`src/koku/resolvers/mcp_caller.py`). In CI it is enforced by
-  `tests/test_engine.py` (`test_models_only_through_the_three_clis`,
-  `test_no_model_sdk_in_dependencies_or_scripts`) and `tests/test_agent_hooks.py`.
+- Core `koku-mcp` (`src/koku/`, `pyproject.toml`, `poetry.lock`, `package.json`, `launcher/`,
+  `.github/scripts/`) carries **zero generative model SDK dependencies** and makes **zero direct
+  HTTP model API calls** (no OpenAI, Anthropic, Google GenAI, Mistral, Cohere, OpenRouter, Groq,
+  Ollama, vLLM, or llama.cpp SDK/API imports or dependencies in core).
+- Built-in CLI model calls go strictly through the four user-owned CLIs in `MODEL_CLIS`, run with
+  the user's own account: Claude Code (`claude -p`), Cursor (`cursor-agent -p`), GitHub Copilot
+  (`copilot`), or Gemini CLI (`gemini -p`), requiring explicit `--remote` and passing the
+  sensitivity gate (`personal`, `confidential`, and `sealed` never leave the machine).
+- Optional external synthesis plugins (e.g., `koku-plugin-*`) must live in separate user-installed
+  packages discovered via PEP 621 entry points (`koku.synthesis`) and may execute **only** through
+  `ProviderMembrane` (`src/koku/services/membrane.py`), which enforces active `authz_grants`,
+  `connector_registry.enabled`, `security/policy.py:plugin_locality` (`Locality x Sensitivity`),
+  outbound `Redactor` scrubbing, and token budget caps.
+- Data connectors (`src/koku/resolvers/mcp_caller.py`) are never model runtimes or agent CLIs
+  (`NOT_CONNECTORS`).
+- Local embeddings and rerankers (hashing encoder, offline ONNX FastEmbed/FlashRank, or offline
+  BGE-M3) are non-generative and stay on the machine.
+- Enforced in code by `MODEL_CLIS` / `require_model_cli` (`src/koku/mining/cli_provider.py`),
+  `NOT_CONNECTORS` (`src/koku/resolvers/mcp_caller.py`), `security/policy.py:plugin_locality`,
+  and `ProviderMembrane` (`src/koku/services/membrane.py`). Enforced in CI by
+  `tests/test_engine.py`, `tests/test_m2_plugins_and_transport.py`, `tests/security/test_policy.py`,
+  and `tests/test_agent_hooks.py`.
 - Each agent also runs one pre-tool hook, `.claude/hooks/block-external-models.py`:
   - Claude Code, from `.claude/settings.json`;
   - Cursor, from `.cursor/hooks.json`;
   - Copilot, from `.github/hooks/model-guardrail.json`.
 
-  The hook refuses the call before it runs.
+  The hook refuses uncontracted external model calls or SDK installs before they run.
 - Do not weaken any of them.

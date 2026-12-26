@@ -132,7 +132,7 @@ def _fill(store: MemoryStore, turns: int) -> None:
         )
     db.executemany(
         "INSERT INTO mem_pointers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, "
-        "NULL, 'internal', now(), now())",
+        "NULL, 'internal', now(), now(), NULL, NULL)",
         pointers,
     )
 

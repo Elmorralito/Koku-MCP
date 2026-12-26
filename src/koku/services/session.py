@@ -19,6 +19,7 @@ from koku.engine import push
 from koku.engine import session as sessions
 from koku.engine.errors import EngineError
 from koku.engine.recording import rejected
+from koku.memory.store import MemoryStore
 from koku.memory.text import estimate_tokens
 from koku.retrieval.plans import QueryError, run_plan
 from koku.services.base import Service, interactive, locked
@@ -210,9 +211,58 @@ class SessionService(Service):
             return list(dict.fromkeys([*named, *recent]))[: push.MAX_FILES]
 
         wanted = self.handles.with_env(env_id, known)
-        if not wanted:
-            return {"text": "", "ids": []}
-        return self.push_context(env_id, session_id, wanted, touch=False)
+        file_result = (
+            self.push_context(env_id, session_id, wanted, touch=False)
+            if wanted
+            else {"text": "", "ids": []}
+        )
+        prewarm_text, prewarm_ids = self._prewarm_prompt(env_id, session_id, prompt, now)
+        base_text = str(file_result.get("text") or "")
+        base_ids_raw = file_result.get("ids")
+        base_ids = [str(i) for i in base_ids_raw] if isinstance(base_ids_raw, list) else []
+        if not prewarm_text:
+            return {"text": base_text, "ids": base_ids}
+        combined = f"{base_text}\n\n{prewarm_text}" if base_text else prewarm_text
+        return {"text": combined, "ids": [*base_ids, *prewarm_ids]}
+
+    def _prewarm_prompt(
+        self, env_id: str, session_id: str, prompt: str, now: datetime
+    ) -> tuple[str, list[str]]:
+        """Run deterministic push.py v2 pre-warming when the environment has Context Cards."""
+        rec = self.handles.registry.get(env_id)
+        root = Path(rec.root) if rec is not None else Path.cwd()
+        row = push.PREFIX + session_id
+
+        def _load_cards(
+            env: EnvironmentFile,
+        ) -> tuple[list[dict[str, object]], set[str], dict[str, str]]:
+            cards = MemoryStore(env).context_cards()
+            if not cards:
+                return [], set(), {}
+            delivered, files = SessionRepo(env).session_delivery(row)
+            return cards, set(delivered), files
+
+        cards, seen, files = self.handles.with_env(env_id, _load_cards)
+        if not cards:
+            return "", []
+        signals = push.sense_workspace_signals(root, prompt)
+        card_entries = [{**c, "urn": f"{env_id}:{c['card_id']}"} for c in cards]
+        text, new_urns, _already = push.render_prewarm(
+            signals=signals,
+            cards=card_entries,
+            items=[],
+            delivered_urns=seen,
+            token_cap=push.PREWARM_TOKEN_CAP,
+        )
+        if text and new_urns:
+            seen.update(new_urns)
+            self.handles.with_env(
+                env_id,
+                lambda env: SessionRepo(env).put_session_delivery(
+                    row, env_id, sorted(seen), files, now
+                ),
+            )
+        return text, new_urns
 
 
 def _resolved(path: str) -> str:

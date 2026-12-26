@@ -35,10 +35,10 @@ from koku.model.enums import Sensitivity
 from koku.security import policy
 
 _UNAVAILABLE = "CTX-MIN-040"
-#: The only programs koku ever runs to reach a model (ADR-066): the user's own Claude Code,
-#: Cursor or GitHub Copilot CLI. No SDK, HTTP model API, local model runtime or other agent is
-#: used; any other binary is refused before a process starts.
-MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot"})
+#: The four built-in programs koku may run to reach a model (ADR-073): the user's own Claude Code,
+#: Cursor, GitHub Copilot, or Gemini CLI. Optional third-party synthesis plugins live outside core
+#: and run strictly through ``ProviderMembrane``; any other binary here is refused before exec.
+MODEL_CLIS = frozenset({"claude", "cursor-agent", "copilot", "gemini"})
 #: These CLIs have no schema-constrained mode (docs/v1/17 §3), so the schema and its field
 #: meanings must be spelled out in the prompt text, not merely attached as data.
 _SCHEMA_PREAMBLE = (
@@ -61,11 +61,12 @@ class CliModel:
 
 
 def require_model_cli(binary: str) -> None:
-    """Refuse (``CTX-SEC-062``) any model program but the three allowed CLIs (ADR-066)."""
+    """Refuse (``CTX-SEC-062``) any model program but the four allowed CLIs (ADR-073)."""
     if Path(binary).name not in MODEL_CLIS:
         policy.count(policy.Gate.MODEL_CLI, policy.Decision(allowed=False, code="not_a_model_cli"))
         raise MiningError(
-            "CTX-SEC-062", "models run only through the claude, cursor-agent or copilot CLI"
+            "CTX-SEC-062",
+            "built-in CLI models run only through claude, cursor-agent, copilot, or gemini",
         )
     policy.count(policy.Gate.MODEL_CLI, policy.ALLOWED)
 
@@ -346,3 +347,52 @@ class CopilotCliClient:
             json_output=False,
         )
         return _result(body, "copilot cli call failed")
+
+
+class GeminiCliClient:
+    """Drives the Gemini CLI (``gemini -p``) non-interactively (ADR-073).
+
+    The prompt is piped on stdin so user content never enters argv, and the process runs inside
+    an isolated throwaway working directory. Authentication is the CLI's own; koku reads no key.
+    """
+
+    def __init__(
+        self, binary: str = "gemini", *, timeout: float = 120.0, workdir: Path | None = None
+    ) -> None:
+        require_model_cli(binary)
+        self._binary = binary
+        self._timeout = timeout
+        self._workdir = _private_workdir() if workdir is None else workdir
+
+    def pin(self, model: str) -> CliModel:
+        """Pin ``model`` (a Gemini CLI model name)."""
+        return CliModel(model, _version(self._binary, "gemini cli unavailable"))
+
+    def chat(
+        self,
+        model: CliModel,
+        system: str,
+        user: str,
+        schema: Mapping[str, object],
+        *,
+        sensitivity: Sensitivity = Sensitivity.INTERNAL,
+        remote_enabled: bool = False,
+        audit: AuditLog | None = None,
+    ) -> str:
+        """One non-interactive turn. Prompt travels on stdin; remote gate runs before exec."""
+        authorize_remote(
+            sensitivity,
+            remote_enabled=remote_enabled,
+            audit=audit or AuditLog(),
+        )
+        prompt = f"{system}\n\n{_SCHEMA_PREAMBLE.format(schema=json.dumps(dict(schema)))}\n\n{user}"
+        argv = [self._binary, "-p", "", "--model", model.name, "--output-format", "text"]
+        body = _run(
+            argv,
+            cwd=self._workdir,
+            timeout=self._timeout,
+            unavailable_message="gemini cli call failed",
+            stdin_text=prompt,
+            json_output=False,
+        )
+        return _result(body, "gemini cli call failed")

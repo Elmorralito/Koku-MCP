@@ -620,6 +620,107 @@ class MemoryStore:
             [day, tier, tokens_in, tokens_out],
         )
 
+    # -- context cards and cross-vault refs (Schema v6 / M1) --------------------------------
+
+    def put_context_card(
+        self,
+        *,
+        card_id: str,
+        card_kind: str,
+        scope_id: str,
+        summary: str,
+        token_est: int,
+        source_urns: Sequence[str] = (),
+        when: datetime | None = None,
+    ) -> None:
+        """Upsert a compact zero-read context card into ``mem_context_cards``."""
+        stamp = db_time(when or now_utc())
+        self.env.execute(
+            """
+            INSERT OR REPLACE INTO mem_context_cards
+              (card_id, card_kind, scope_id, summary, token_est, source_urns_json, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                card_id,
+                card_kind,
+                scope_id,
+                summary,
+                int(token_est),
+                json.dumps(list(source_urns)),
+                stamp,
+            ],
+        )
+
+    def context_cards(self, *, card_kind: str | None = None) -> list[dict[str, object]]:
+        """List stored context cards (redacted user content; never log)."""
+        if card_kind is None:
+            rows = self.env.execute(
+                "SELECT card_id, card_kind, scope_id, summary, token_est, source_urns_json, "
+                "updated_at FROM mem_context_cards ORDER BY updated_at DESC, card_id"
+            ).fetchall()
+        else:
+            rows = self.env.execute(
+                "SELECT card_id, card_kind, scope_id, summary, token_est, source_urns_json, "
+                "updated_at FROM mem_context_cards WHERE card_kind = ? "
+                "ORDER BY updated_at DESC, card_id",
+                [card_kind],
+            ).fetchall()
+        out: list[dict[str, object]] = []
+        for row in rows:
+            updated = aware(row[6])
+            out.append(
+                {
+                    "card_id": str(row[0]),
+                    "card_kind": str(row[1]),
+                    "scope_id": str(row[2]),
+                    "summary": str(row[3]),
+                    "token_est": int(row[4]),
+                    "source_urns": list(json.loads(str(row[5]) if row[5] else "[]")),
+                    "updated_at": updated.isoformat() if updated else None,
+                }
+            )
+        return out
+
+    def delete_context_card(self, card_id: str) -> None:
+        """Remove one context card by id."""
+        self.env.execute("DELETE FROM mem_context_cards WHERE card_id = ?", [card_id])
+
+    def put_cross_ref(
+        self,
+        *,
+        local_id: str,
+        target_urn: str,
+        relation: str,
+        created_by: str = "user",
+        when: datetime | None = None,
+    ) -> None:
+        """Record a directed cross-vault edge (``applies``, ``governed_by``, ``overrides``)."""
+        stamp = db_time(when or now_utc())
+        self.env.execute(
+            """
+            INSERT OR REPLACE INTO mem_cross_refs
+              (local_id, target_urn, relation, created_by, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [local_id, target_urn, relation, created_by, stamp],
+        )
+
+    def cross_refs(self, *, relation: str | None = None) -> list[tuple[str, str, str]]:
+        """Return ``(local_id, target_urn, relation)`` cross-vault edges."""
+        if relation is None:
+            rows = self.env.execute(
+                "SELECT local_id, target_urn, relation FROM mem_cross_refs "
+                "ORDER BY local_id, target_urn, relation"
+            ).fetchall()
+        else:
+            rows = self.env.execute(
+                "SELECT local_id, target_urn, relation FROM mem_cross_refs "
+                "WHERE relation = ? ORDER BY local_id, target_urn",
+                [relation],
+            ).fetchall()
+        return [(str(r[0]), str(r[1]), str(r[2])) for r in rows]
+
     # -- counts -----------------------------------------------------------------------------
 
     def counts(self) -> dict[str, int]:

@@ -20,6 +20,8 @@ from pathlib import Path
 from koku.engine.keys import KeyStore, MemoryKeyStore
 from koku.engine.remote import Remotes
 from koku.resolvers.adapter import Adapter
+from koku.services.authz import AuthzService
+from koku.services.connector_sync import ConnectorSyncService
 from koku.services.encoders import Encoders
 from koku.services.environment import EnvironmentService
 from koku.services.events import EventBus
@@ -30,6 +32,9 @@ from koku.services.keys import KeyService
 from koku.services.knowledge import KnowledgeService
 from koku.services.local import LocalClient, Services
 from koku.services.me import MeService
+from koku.services.membrane import ProviderMembrane
+from koku.services.orchestration import OrchestrationService
+from koku.services.plugins import PluginService
 from koku.services.pointer import PointerService
 from koku.services.policy import PolicyService
 from koku.services.recall import RecallService
@@ -63,6 +68,19 @@ def build_services(
     me_node = MeService(rt, handles, environment)
     session = SessionService(rt, handles, policy)
     ingest = IngestService(rt, handles, encoders, sources)
+    authz = AuthzService(rt, handles)
+    plugins = PluginService(rt, handles)
+    membrane = ProviderMembrane(rt, handles, authz, plugins, policy)
+    orchestration = OrchestrationService(rt, handles, authz, policy)
+    connector_sync = ConnectorSyncService(
+        rt,
+        handles,
+        authz=authz,
+        plugins=plugins,
+        membrane=membrane,
+        orchestration=orchestration,
+        policy=policy,
+    )
     return Services(
         runtime=rt,
         handles=handles,
@@ -79,7 +97,12 @@ def build_services(
         remote=RemoteService(rt, handles, Remotes(handles.data_dir, remotes)),
         ingest=ingest,
         pointer=PointerService(rt, handles, policy),
-        scheduler=SchedulerService(rt, handles, ingest),
+        scheduler=SchedulerService(rt, handles, ingest, orchestration),
+        authz=authz,
+        plugins=plugins,
+        membrane=membrane,
+        orchestration=orchestration,
+        connector_sync=connector_sync,
     )
 
 

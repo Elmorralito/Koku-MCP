@@ -11,6 +11,7 @@ from this module do not include key material.
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -138,6 +139,23 @@ def _naive(ts: datetime) -> datetime:
 
 
 @dataclass(frozen=True, slots=True)
+class VaultRecord:
+    """One 3-tier vault registered in ``registry_vaults`` (brain/workspace/project)."""
+
+    vault_id: str
+    vault_kind: str
+    parent_ws_id: str | None
+    name: str
+    file_name: str
+    data_key: DataKey
+    sensitivity: str
+    status: str = "active"
+
+    def __repr__(self) -> str:
+        return f"VaultRecord(vault_id={self.vault_id!r}, kind={self.vault_kind!r})"
+
+
+@dataclass(frozen=True, slots=True)
 class EnvironmentRecord:
     """One registered environment. ``data_key`` opens its file.
 
@@ -163,6 +181,7 @@ class Registry:
     def __init__(self, path: Path, key: str) -> None:
         data_key = validate_data_key(key)
         self._path = path
+        self.lock = threading.RLock()
         if path.exists():
             self._env = EnvironmentFile.open(path, data_key)
         else:
@@ -207,33 +226,36 @@ class Registry:
     def add(self, record: EnvironmentRecord, when: datetime) -> None:
         """Insert one environment. The data key is stored inside the encrypted file."""
         identity = record.identity
-        self._env.execute(
-            """
-            INSERT INTO registry_environments
-              (env_id, root, file_name, data_key, domain, sensitivity, created_at,
-               identity_kind, git_roots, git_remote, git_prefix)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                record.env_id,
-                record.root,
-                record.file_name,
-                record.data_key,
-                record.domain,
-                record.sensitivity,
-                _naive(when),
-                *_identity_values(identity),
-            ],
-        )
+        with self.lock:
+            self._env.execute(
+                """
+                INSERT INTO registry_environments
+                  (env_id, root, file_name, data_key, domain, sensitivity, created_at,
+                   identity_kind, git_roots, git_remote, git_prefix)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    record.env_id,
+                    record.root,
+                    record.file_name,
+                    record.data_key,
+                    record.domain,
+                    record.sensitivity,
+                    _naive(when),
+                    *_identity_values(identity),
+                ],
+            )
 
     def get(self, env_id: str) -> EnvironmentRecord | None:
         """Look up one environment by id."""
-        row = self._env.execute(f"{_SELECT} WHERE env_id = ?", [env_id]).fetchone()
+        with self.lock:
+            row = self._env.execute(f"{_SELECT} WHERE env_id = ?", [env_id]).fetchone()
         return None if row is None else _record(row)
 
     def find_root(self, root: str) -> EnvironmentRecord | None:
         """Look up the environment registered for this root path."""
-        row = self._env.execute(f"{_SELECT} WHERE root = ?", [root]).fetchone()
+        with self.lock:
+            row = self._env.execute(f"{_SELECT} WHERE root = ?", [root]).fetchone()
         return None if row is None else _record(row)
 
     def move(
@@ -243,44 +265,48 @@ class Registry:
 
         One statement, so the root and the file that matches it change together.
         """
-        self._env.execute(
-            """
-            UPDATE registry_environments
-            SET root = ?, identity_kind = ?, git_roots = ?, git_remote = ?, git_prefix = ?,
-                file_name = coalesce(?, file_name)
-            WHERE env_id = ?
-            """,
-            [root, *_identity_values(identity), file_name, env_id],
-        )
-        self._env.checkpoint()
+        with self.lock:
+            self._env.execute(
+                """
+                UPDATE registry_environments
+                SET root = ?, identity_kind = ?, git_roots = ?, git_remote = ?, git_prefix = ?,
+                    file_name = coalesce(?, file_name)
+                WHERE env_id = ?
+                """,
+                [root, *_identity_values(identity), file_name, env_id],
+            )
+            self._env.checkpoint()
 
     def set_identity(self, env_id: str, identity: Identity) -> None:
         """Record what ``env_id``'s root is now, at the same path."""
-        self._env.execute(
-            """
-            UPDATE registry_environments
-            SET identity_kind = ?, git_roots = ?, git_remote = ?, git_prefix = ?
-            WHERE env_id = ?
-            """,
-            [*_identity_values(identity), env_id],
-        )
+        with self.lock:
+            self._env.execute(
+                """
+                UPDATE registry_environments
+                SET identity_kind = ?, git_roots = ?, git_remote = ?, git_prefix = ?
+                WHERE env_id = ?
+                """,
+                [*_identity_values(identity), env_id],
+            )
 
     def set_file(self, env_id: str, file_name: str, data_key: DataKey) -> None:
         """Point ``env_id`` at a file under a new data key; the old key is gone once this commits.
 
         The checkpoint folds the old key out of the registry's write-ahead log too.
         """
-        self._env.execute(
-            "UPDATE registry_environments SET file_name = ?, data_key = ? WHERE env_id = ?",
-            [file_name, validate_data_key(data_key), env_id],
-        )
-        self._env.checkpoint()
+        with self.lock:
+            self._env.execute(
+                "UPDATE registry_environments SET file_name = ?, data_key = ? WHERE env_id = ?",
+                [file_name, validate_data_key(data_key), env_id],
+            )
+            self._env.checkpoint()
 
     def extra_folders(self, env_id: str) -> tuple[str, ...]:
         """The extra folders admitted for ``env_id`` on this machine (ADR-072 D4)."""
-        row = self._env.execute(
-            "SELECT extra_folders FROM registry_environments WHERE env_id = ?", [env_id]
-        ).fetchone()
+        with self.lock:
+            row = self._env.execute(
+                "SELECT extra_folders FROM registry_environments WHERE env_id = ?", [env_id]
+            ).fetchone()
         if row is None or not row[0]:
             return ()
         try:
@@ -291,16 +317,18 @@ class Registry:
 
     def set_extra_folders(self, env_id: str, folders: tuple[str, ...]) -> None:
         """Replace the extra folders of ``env_id``. Kept here, never in a committed file."""
-        self._env.execute(
-            "UPDATE registry_environments SET extra_folders = ? WHERE env_id = ?",
-            [json.dumps(sorted(set(folders))) if folders else None, env_id],
-        )
+        with self.lock:
+            self._env.execute(
+                "UPDATE registry_environments SET extra_folders = ? WHERE env_id = ?",
+                [json.dumps(sorted(set(folders))) if folders else None, env_id],
+            )
 
     def max_age_days(self, env_id: str) -> int | None:
         """This machine's retention for ``env_id`` (ADR-072 D5), or ``None`` for the default."""
-        row = self._env.execute(
-            "SELECT max_age_days FROM registry_environments WHERE env_id = ?", [env_id]
-        ).fetchone()
+        with self.lock:
+            row = self._env.execute(
+                "SELECT max_age_days FROM registry_environments WHERE env_id = ?", [env_id]
+            ).fetchone()
         try:
             return int(row[0]) if row is not None and row[0] not in (None, "") else None
         except (TypeError, ValueError):
@@ -308,24 +336,172 @@ class Registry:
 
     def set_max_age_days(self, env_id: str, days: int | None) -> None:
         """Set (or, with ``None``, clear) this machine's retention for ``env_id``."""
-        self._env.execute(
-            "UPDATE registry_environments SET max_age_days = ? WHERE env_id = ?",
-            [None if days is None else str(days), env_id],
-        )
+        with self.lock:
+            self._env.execute(
+                "UPDATE registry_environments SET max_age_days = ? WHERE env_id = ?",
+                [None if days is None else str(days), env_id],
+            )
 
     def remove(self, env_id: str) -> None:
         """Delete one environment's row, data key included, and checkpoint the registry."""
-        self._env.execute("DELETE FROM registry_environments WHERE env_id = ?", [env_id])
-        self._env.checkpoint()
+        with self.lock:
+            self._env.execute("DELETE FROM registry_environments WHERE env_id = ?", [env_id])
+            self._env.checkpoint()
 
     def list_environments(self) -> list[EnvironmentRecord]:
         """Every environment, in id order."""
-        rows = self._env.execute(f"{_SELECT} ORDER BY env_id").fetchall()
+        with self.lock:
+            rows = self._env.execute(f"{_SELECT} ORDER BY env_id").fetchall()
         return [_record(row) for row in rows]
 
     def copy_to(self, path: Path, key: DataKey) -> None:
         """Copy the registry, and its snapshots, into a new file encrypted with ``key``."""
-        self._env.copy_to(path, key)
+        with self.lock:
+            self._env.copy_to(path, key)
+
+    # -- 3-tier vaults (M1 / D3) ------------------------------------------------------------
+
+    def register_vault(
+        self,
+        *,
+        vault_id: str,
+        vault_kind: str,
+        name: str,
+        file_name: str,
+        data_key: DataKey,
+        sensitivity: str = "internal",
+        parent_ws_id: str | None = None,
+        status: str = "active",
+    ) -> VaultRecord:
+        """Register or update a vault in ``registry_vaults`` (brain/workspace/project)."""
+        key = validate_data_key(data_key)
+        now = _naive(datetime.now(UTC))
+        with self.lock:
+            self._env.execute(
+                """
+                INSERT INTO registry_vaults
+                  (vault_id, vault_kind, parent_ws_id, name, file_name, data_key,
+                   sensitivity, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (vault_id) DO UPDATE SET
+                  parent_ws_id = excluded.parent_ws_id,
+                  name = excluded.name,
+                  file_name = excluded.file_name,
+                  data_key = excluded.data_key,
+                  sensitivity = excluded.sensitivity,
+                  status = excluded.status,
+                  updated_at = excluded.updated_at
+                """,
+                [
+                    vault_id,
+                    vault_kind,
+                    parent_ws_id,
+                    name,
+                    file_name,
+                    key,
+                    sensitivity,
+                    status,
+                    now,
+                    now,
+                ],
+            )
+            self._env.checkpoint()
+        return VaultRecord(
+            vault_id=vault_id,
+            vault_kind=vault_kind,
+            parent_ws_id=parent_ws_id,
+            name=name,
+            file_name=file_name,
+            data_key=key,
+            sensitivity=sensitivity,
+            status=status,
+        )
+
+    def get_vault(self, vault_id: str) -> VaultRecord | None:
+        """Look up one vault in ``registry_vaults``, or ``None`` if absent."""
+        with self.lock:
+            row = self._env.execute(
+                "SELECT vault_id, vault_kind, parent_ws_id, name, file_name, data_key, "
+                "sensitivity, status FROM registry_vaults WHERE vault_id = ?",
+                [vault_id],
+            ).fetchone()
+        if row is None:
+            return None
+        return VaultRecord(
+            vault_id=str(row[0]),
+            vault_kind=str(row[1]),
+            parent_ws_id=None if row[2] is None else str(row[2]),
+            name=str(row[3]),
+            file_name=str(row[4]),
+            data_key=validate_data_key(str(row[5])),
+            sensitivity=str(row[6]),
+            status=str(row[7]),
+        )
+
+    def list_vaults(self, *, vault_kind: str | None = None) -> list[VaultRecord]:
+        """List registered 3-tier vaults, optionally filtered by ``vault_kind``."""
+        with self.lock:
+            if vault_kind is None:
+                rows = self._env.execute(
+                    "SELECT vault_id, vault_kind, parent_ws_id, name, file_name, data_key, "
+                    "sensitivity, status FROM registry_vaults ORDER BY vault_id"
+                ).fetchall()
+            else:
+                rows = self._env.execute(
+                    "SELECT vault_id, vault_kind, parent_ws_id, name, file_name, data_key, "
+                    "sensitivity, status FROM registry_vaults WHERE vault_kind = ? "
+                    "ORDER BY vault_id",
+                    [vault_kind],
+                ).fetchall()
+        return [
+            VaultRecord(
+                vault_id=str(r[0]),
+                vault_kind=str(r[1]),
+                parent_ws_id=None if r[2] is None else str(r[2]),
+                name=str(r[3]),
+                file_name=str(r[4]),
+                data_key=validate_data_key(str(r[5])),
+                sensitivity=str(r[6]),
+                status=str(r[7]),
+            )
+            for r in rows
+        ]
+
+    def token_economy_summary(self, *, vault_id: str | None = None) -> dict[str, int]:
+        """Aggregate counts-only Token Economy totals across days and agents."""
+        with self.lock:
+            if vault_id is None:
+                row = self._env.execute(
+                    "SELECT coalesce(sum(queries), 0), coalesce(sum(hits), 0), "
+                    "coalesce(sum(tokens_delivered), 0), coalesce(sum(dedup_saved), 0), "
+                    "coalesce(sum(cutoff_saved), 0), coalesce(sum(est_source_avoided), 0) "
+                    "FROM metrics_token_economy"
+                ).fetchone()
+            else:
+                row = self._env.execute(
+                    "SELECT coalesce(sum(queries), 0), coalesce(sum(hits), 0), "
+                    "coalesce(sum(tokens_delivered), 0), coalesce(sum(dedup_saved), 0), "
+                    "coalesce(sum(cutoff_saved), 0), coalesce(sum(est_source_avoided), 0) "
+                    "FROM metrics_token_economy WHERE vault_id = ?",
+                    [vault_id],
+                ).fetchone()
+        if row is None:
+            return {
+                "queries": 0,
+                "hits": 0,
+                "tokens_delivered": 0,
+                "dedup_saved": 0,
+                "cutoff_saved": 0,
+                "est_source_avoided": 0,
+            }
+        return {
+            "queries": int(row[0]),
+            "hits": int(row[1]),
+            "tokens_delivered": int(row[2]),
+            "dedup_saved": int(row[3]),
+            "cutoff_saved": int(row[4]),
+            "est_source_avoided": int(row[5]),
+        }
 
     def record_token_economy(
         self,
@@ -341,45 +517,49 @@ class Registry:
         est_source_avoided: int = 0,
     ) -> None:
         """Accumulate counts-only Token Economy telemetry (never stores user content)."""
-        self._env.execute(
-            """
-            INSERT INTO metrics_token_economy
-              (day, agent_id, vault_id, queries, hits, tokens_delivered,
-               dedup_saved, cutoff_saved, est_source_avoided)
-            VALUES (CAST(? AS DATE), ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (day, agent_id, vault_id) DO UPDATE SET
-              queries = metrics_token_economy.queries + excluded.queries,
-              hits = metrics_token_economy.hits + excluded.hits,
-              tokens_delivered = metrics_token_economy.tokens_delivered + excluded.tokens_delivered,
-              dedup_saved = metrics_token_economy.dedup_saved + excluded.dedup_saved,
-              cutoff_saved = metrics_token_economy.cutoff_saved + excluded.cutoff_saved,
-              est_source_avoided =
-                metrics_token_economy.est_source_avoided + excluded.est_source_avoided
-            """,
-            [
-                day,
-                agent_id,
-                vault_id,
-                queries,
-                hits,
-                tokens_delivered,
-                dedup_saved,
-                cutoff_saved,
-                est_source_avoided,
-            ],
-        )
+        with self.lock:
+            self._env.execute(
+                """
+                INSERT INTO metrics_token_economy
+                  (day, agent_id, vault_id, queries, hits, tokens_delivered,
+                   dedup_saved, cutoff_saved, est_source_avoided)
+                VALUES (CAST(? AS DATE), ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (day, agent_id, vault_id) DO UPDATE SET
+                  queries = metrics_token_economy.queries + excluded.queries,
+                  hits = metrics_token_economy.hits + excluded.hits,
+                  tokens_delivered =
+                    metrics_token_economy.tokens_delivered + excluded.tokens_delivered,
+                  dedup_saved = metrics_token_economy.dedup_saved + excluded.dedup_saved,
+                  cutoff_saved = metrics_token_economy.cutoff_saved + excluded.cutoff_saved,
+                  est_source_avoided =
+                    metrics_token_economy.est_source_avoided + excluded.est_source_avoided
+                """,
+                [
+                    day,
+                    agent_id,
+                    vault_id,
+                    queries,
+                    hits,
+                    tokens_delivered,
+                    dedup_saved,
+                    cutoff_saved,
+                    est_source_avoided,
+                ],
+            )
 
     def table_names(self) -> set[str]:
         """Names of tables present in the registry database."""
-        rows = self._env.execute(
-            "SELECT table_name FROM duckdb_tables() WHERE database_name = ?",
-            [EnvironmentFile.ALIAS],
-        ).fetchall()
+        with self.lock:
+            rows = self._env.execute(
+                "SELECT table_name FROM duckdb_tables() WHERE database_name = ?",
+                [EnvironmentFile.ALIAS],
+            ).fetchall()
         return {str(row[0]) for row in rows}
 
     def close(self) -> None:
         """Checkpoint and detach the registry."""
-        self._env.close()
+        with self.lock:
+            self._env.close()
 
 
 def _identity_values(identity: Identity | None) -> list[str | None]:

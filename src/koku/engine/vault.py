@@ -23,6 +23,7 @@ from pathlib import Path
 from koku.engine.errors import EngineError
 from koku.engine.keys import KeyStore
 from koku.engine.registry import Registry
+from koku.security import fs_acl
 from koku.security.keys import DataKey, generate_data_key
 from koku.security.wrap import (
     WrapError,
@@ -93,18 +94,14 @@ def save(directory: Path, keys: KeyFile) -> None:
     path = directory / KEY_FILE
     scratch = directory / f"{KEY_FILE}.tmp"
     scratch.unlink(missing_ok=True)
-    handle = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    handle = fs_acl.open_private_exclusive(scratch)
     try:
         os.write(handle, data)
         os.fsync(handle)
     finally:
         os.close(handle)
     scratch.replace(path)
-    folder = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
+    fs_acl.fsync_dir(directory)
 
 
 def open_registry(directory: Path, master: str) -> tuple[Registry, KeyFile | None]:

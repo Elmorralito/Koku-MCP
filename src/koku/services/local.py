@@ -12,6 +12,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from koku.services.authz import AuthzService
+from koku.services.connector_sync import ConnectorSyncService
 from koku.services.encoders import Encoders
 from koku.services.environment import EnvironmentService
 from koku.services.events import EventBus
@@ -21,6 +23,9 @@ from koku.services.ingest import IngestService
 from koku.services.keys import KeyService
 from koku.services.knowledge import KnowledgeService
 from koku.services.me import MeService
+from koku.services.membrane import ProviderMembrane
+from koku.services.orchestration import OrchestrationService
+from koku.services.plugins import PluginService
 from koku.services.pointer import PointerService
 from koku.services.policy import PolicyService
 from koku.services.recall import RecallService
@@ -50,6 +55,11 @@ class Services:
     ingest: IngestService
     pointer: PointerService
     scheduler: SchedulerService
+    authz: AuthzService
+    plugins: PluginService
+    membrane: ProviderMembrane
+    orchestration: OrchestrationService
+    connector_sync: ConnectorSyncService
 
 
 class LocalClient:

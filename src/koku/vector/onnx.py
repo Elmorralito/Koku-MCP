@@ -13,8 +13,15 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from koku.vector.embed import normalize
+
 DEFAULT_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_FLASHRANK_MODEL = "ms-marco-MiniLM-L-12-v2"
+_MODEL_DIMS: dict[str, int] = {
+    "BAAI/bge-small-en-v1.5": 384,
+    "intfloat/multilingual-e5-small": 384,
+    "BAAI/bge-base-en-v1.5": 768,
+}
 
 
 class SemanticBackendUnavailableError(RuntimeError):
@@ -34,6 +41,7 @@ class FastEmbedOnnxEmbedder:
 
     model_name: str = DEFAULT_FASTEMBED_MODEL
     local_files_only: bool = True
+    _dim: int | None = None
     _model: object | None = None
 
     @property
@@ -41,10 +49,21 @@ class FastEmbedOnnxEmbedder:
         """Stable identifier stored alongside vectors in ``mem_vectors``."""
         return f"fastembed:{self.model_name}"
 
+    @property
+    def dim(self) -> int:
+        """Embedding vector dimension (defaults from known models, updated on encode)."""
+        if self._dim is not None:
+            return self._dim
+        return _MODEL_DIMS.get(self.model_name, 384)
+
     @staticmethod
     def is_available() -> bool:
         """Return True when ``fastembed`` can be imported."""
         return importlib.util.find_spec("fastembed") is not None
+
+    def load(self) -> None:
+        """Load the local ONNX model eagerly (safe to call outside vault locks)."""
+        self._load()
 
     def _load(self) -> object:
         if self._model is not None:
@@ -64,7 +83,14 @@ class FastEmbedOnnxEmbedder:
         model = self._load()
         embed_fn = getattr(model, "embed")  # noqa: B009
         vectors = embed_fn(list(texts))
-        return [[float(x) for x in vec] for vec in vectors]
+        out = [normalize([float(x) for x in vec]) for vec in vectors]
+        if out:
+            self._dim = len(out[0])
+        return out
+
+    def encode(self, texts: Sequence[str]) -> list[list[float]]:
+        """Alias of :meth:`embed` implementing the :class:`koku.vector.embed.Embedder` protocol."""
+        return self.embed(texts)
 
 
 @dataclass(slots=True)
