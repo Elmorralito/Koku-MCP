@@ -19,34 +19,11 @@ from koku.engine.client import API_VERSION
 from koku.engine.errors import EngineError
 from koku.engine.keys import MemoryKeyStore
 from koku.engine.service import Engine
-from koku.resolvers.adapter import RemoteError
 from koku.sources.claude_code import ClaudeCodeAdapter
 from koku.vector.embed import HashingEmbedder
 from tests.support import Corpus
 
 POLICY = "| Approver | Limit |\n| --- | --- |\n| Director | 5000 |\n"
-
-
-class _FakeJira:
-    """A connector that answers ``getJiraIssue`` from memory; no process, no network."""
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def call(self, tool: str, arguments: Mapping[str, object]) -> object:
-        self.calls += 1
-        if tool != "getJiraIssue" or arguments.get("issueIdOrKey") != "ABC-1":
-            raise RemoteError("CTX-RES-050")
-        return {
-            "fields": {
-                "updated": "2026-11-01T10:00:00Z",
-                "summary": "Approval limits",
-                "description": "Directors approve purchases up to 5000.",
-            }
-        }
-
-    def close(self) -> None:
-        """Nothing to stop."""
 
 
 @pytest.fixture

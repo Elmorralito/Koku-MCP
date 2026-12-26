@@ -244,14 +244,6 @@ def _mined(result: object) -> Mapping[str, object]:
     return {"statements": result}
 
 
-def _env_uri(params: Mapping[str, object]) -> Call:
-    return Call((need_str(params, "env_id"), need_str(params, "uri")))
-
-
-def _recheck(params: Mapping[str, object]) -> Call:
-    return Call((need_str(params, "env_id"),), {"pull_changed": params.get("pull_changed") is True})
-
-
 def _memory_recall(params: Mapping[str, object]) -> Call:
     return Call(
         (
