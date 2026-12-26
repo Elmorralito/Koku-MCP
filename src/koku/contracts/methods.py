@@ -547,9 +547,6 @@ METHODS: tuple[MethodSpec, ...] = (
     _m("memory.status", "ingest", "memory_status", "memory_status", True, _env),
     # Pointers
     _m("admin.pointers_run", "pointer", "run", "pointers_run", True, _pointers_run),
-    # Remote resolvers (ADR-051)
-    _m("remote.pull", "remote", "pull", "remote_pull", True, _env_uri),
-    _m("remote.recheck", "remote", "recheck", "remote_recheck", True, _recheck),
     # Event feed (ADR-068): read-only, long-polls on the same socket; no network listener.
     _m(
         "events.poll",

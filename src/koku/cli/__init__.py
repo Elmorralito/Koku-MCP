@@ -134,7 +134,6 @@ def _dispatch(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> in
         "query": _query,
         "purge": _purge,
         "me": _me,
-        "remote": _remote,
         "origin": _origin,
         "rotate-keys": _rotate_keys,
         "recovery-key": _recovery_key,
@@ -206,7 +205,6 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("--root", default=".")
     _add_query(sub)
     _add_me(sub)
-    _add_remote(sub)
     sub.add_parser("origin").add_argument("--root", default=".")
     purge = sub.add_parser("purge")
     purge.add_argument("--env", required=True)
@@ -330,40 +328,6 @@ def _mine_refresh(
     for key in ("mined", "unchanged", "failed", "stale", "statements", "fts"):
         if key in counts:
             sys.stdout.write(f"{key}: {counts[key]}\n")
-
-
-def _add_remote(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The ``remote`` command: sources reached through the user's own connectors (ADR-051)."""
-    remote = sub.add_parser("remote")
-    remote.add_argument("remote_command", choices=["pull", "recheck"])
-    remote.add_argument("value", nargs="?", default="", help="pull: jira://KEY, confluence://ID")
-    remote.add_argument("--pull", action="store_true", help="recheck: re-read what changed")
-    remote.add_argument("--root", default=".")
-
-
-def _remote(client: Client, parsed: argparse.Namespace) -> int:
-    env_id = client.resolve(Path(parsed.root))
-    if env_id is None:
-        raise EngineError("CTX-ENV-001")
-    if parsed.remote_command == "pull":
-        if not parsed.value:
-            sys.stderr.write("koku: remote pull needs an anchor such as jira://PROJ-1\n")
-            return 2
-        body = client.remote_pull(env_id, str(parsed.value))
-        sys.stdout.write(
-            f"remote: {body.get('statements')} statements, {body.get('calls')} calls\n"
-        )
-        return 0
-    report = client.remote_recheck(env_id, pull_changed=bool(parsed.pull))
-    sys.stdout.write(
-        "remote: "
-        + " ".join(
-            f"{key}={report.get(key)}"
-            for key in ("objects", "calls", "unchanged", "changed", "unreachable", "pulled")
-        )
-        + "\n"
-    )
-    return 0
 
 
 def _rows(value: object) -> list[Mapping[str, object]]:
