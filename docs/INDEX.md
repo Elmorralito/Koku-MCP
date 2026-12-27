@@ -64,8 +64,9 @@ All `Proposed — assumed in owner's absence` (2026-11-12).
 
 ## Post-M4 open items
 
-- **Release / CI:** Merge `feat/port-repurpose-m1-m4` into `main` and execute the first `main`-only release tag (`v0.1.0`) via `python-semantic-release` (`tag-release.yml` / `release.yml`).
-- **ADR confirmations:** `ADR-073` is `Accepted`; owner to confirm/accept `ADR-055`–`063`, `ADR-070`, and `ADR-072` (D3 Presidio opt-in, D9 hashing default, D12 HNSW deferred).
-- **Live tool & security verification:** Verify Cursor elicitation and Cursor guardrail hook behavior; record loopback UI/policy security sign-off (`S-01`–`S-12`, `G-01`–`G-06`) and P1 manual QA results. (Copilot is temporarily removed per owner decision, 2026-12-26.)
-- **Evaluation & perf:** Build a human-paraphrased eval set and measure T0 pointer precision; address unmet `frozen-v2` hard `recall@5` and abstention targets (`v2/07-evaluation.md`); record post-M4 `KOKU_PERF=1` baselines.
-- **Deferred items:** HNSW/`vss` vector index (`ADR-072` D12), default-on Presidio (`R2-01`), user-presence approval gate (`R2-04`), and PyPI publishing (`RELEASING.md`).
+Tracked as prioritized GitHub issues (`#11`–`#20`):
+
+- **P0 — Release / CI:** Fix SHA-256 `python-semantic-release` failure in `.github/workflows/release.yml` and publish first tag `v0.1.0` (`#11`).
+- **P1 — Verification, perf & eval:** Security sign-off / P1 QA / Cursor checks (`#12`), cold-start `< 1500 ms` & `KOKU_PERF=1` baselines (`#13`), human-paraphrased eval set & T0 precision (`#14`), and Q5/Q6/Q8/PyPI decisions (`#15`).
+- **P2 — Hardening & UX:** OS user-presence gate `R2-04` (`#16`), Presidio/gitleaks evaluation `R2-01` (`#17`), and graph explorer / teaching-loop limits (`#18`).
+- **P3 — Deferred:** DuckDB `vss`/HNSW evaluation (`#19`) and re-enabling GitHub Copilot when ready (`#20`).
