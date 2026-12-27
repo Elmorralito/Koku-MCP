@@ -25,6 +25,7 @@ flowchart LR
         CUR["Cursor (stdio)"]
         GEM["Gemini CLI (HTTP)"]
         AGY["Antigravity (HTTP)"]
+        COP["Copilot (HTTP)"]
     end
 
     subgraph Transport["Local-Only Transports"]
@@ -53,7 +54,7 @@ flowchart LR
     end
 
     CC & CUR --> SHIM --> IPC
-    GEM & AGY --> HTTP --> AUTHZ
+    GEM & AGY & COP --> HTTP --> AUTHZ
     DECK --> AUTHZ
     IPC --> Core
     AUTHZ --> MEMB & REC & ORCH & SYNC & KNOW
