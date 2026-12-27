@@ -100,6 +100,14 @@ Unchanged: ids and counts only, never text. The ingest counts (`read`, `admitted
 1. Regex redaction misses novel secret formats and free-text personal data; Presidio improves
    recall but is optional (needs spaCy models, ~16 ms per turn). The vendor formats of ADR-072
    D3 narrow the first gap, not the second. Risk R2-01.
+   *Post-M4 evaluation (#17, 2026-12-26):* built-in regex (`src/koku/redact/patterns.py`:
+   45 credential rules across 38 kinds including gitleaks-derived `EXTRA_TOKENS`, plus 5
+   personal-data rules) measured **1.40 ms/turn** (1,000 turns × 594 chars) with zero extra
+   dependencies. Synthetic probe check caught 8/11 (all structured tokens, JWTs, email, phone,
+   `KEY=VALUE` secrets) and missed free-text names/addresses and unprefixed novel tokens.
+   **Decision for v1.0.0:** keep regex default-on, keep Presidio opt-in (`koku[presidio]`,
+   avoids mandatory `spacy`/`transformers`/`torch` install), and keep `gitleaks` in CI rather
+   than spawning a subprocess per ingested turn.
 2. The hashing fallback encoder leaks term statistics through vectors as much as BGE-M3 does
    (inversion is easier for hashed features). Both are inside the encrypted file. Risk R2-02.
 3. Cursor's storage format is undocumented and changes between versions; a parser bug could read

@@ -257,11 +257,12 @@ refresh; on Linux, opening the browser passes the (single-use) launch key in pro
 `--no-browser` or a failed browser launch prints it.
 
 ## 12. Known limitations
-- Cluster nodes reflect some filters only: the overview's per-app counts ignore the label filter,
-  and a pointer-kind view also shows the superseded and merged pointers of its chains, so it can
-  hold more than its cluster's count.
+- Overview per-app cluster counts and evidence edges now respect the label filter and time window
+  (#18); a pointer-kind view still shows the superseded and merged pointers of its chains, so it
+  can hold more than its cluster's count.
 - Above about 800 nodes the layout finishes on screen rather than before the first frame.
-- The canvas is not readable by a screen reader. The node list under it (buttons) and the detail
-  panel are the accessible path.
+- The canvas carries `role="img"` and a dynamic summary `aria-label`, but is not individually
+  focusable per node for screen readers; the node list under it (buttons) and the detail panel are
+  the accessible path.
 - A link whose episode end was re-segmented away stays in the table and the audit log. The
   explorer drops it from views.

@@ -85,11 +85,10 @@ def embed_missing(
             for (node_id, text), vec in zip(chunk, vectors, strict=True)
         ]
         with lock_ctx(), store.env.transaction():
-            for row in rows:
-                store.env.execute(
-                    "INSERT OR REPLACE INTO mem_vectors VALUES (?, ?, ?, ?, ?, ?)",
-                    list(row),
-                )
+            store.env.executemany(
+                "INSERT OR REPLACE INTO mem_vectors VALUES (?, ?, ?, ?, ?, ?)",
+                [list(row) for row in rows],
+            )
         done += len(chunk)
     return {"embedded": done, "pending": len(todo) - done}
 
