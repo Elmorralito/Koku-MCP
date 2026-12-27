@@ -7,58 +7,120 @@ on:
     branches: [main]
   schedule:
     - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      reason: ${{ steps.detect.outputs.reason }}
+      run_quality: ${{ steps.detect.outputs.run_quality }}
+      run_version_check: ${{ steps.detect.outputs.run_version_check }}
+      run_python_tests: ${{ steps.detect.outputs.run_python_tests }}
+      full_matrix: ${{ steps.detect.outputs.full_matrix }}
+      full_suite: ${{ steps.detect.outputs.full_suite }}
+      pytest_targets: ${{ steps.detect.outputs.pytest_targets }}
+      need_duckdb: ${{ steps.detect.outputs.need_duckdb }}
+      run_launcher: ${{ steps.detect.outputs.run_launcher }}
+      matrix_json: ${{ steps.detect.outputs.matrix_json }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - name: Classify impacted workloads
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_REF" ]]; then
+            git fetch --no-tags origin "$BASE_REF"
+            python3 .github/scripts/detect_changes.py --event "$EVENT_NAME" --base "origin/${BASE_REF}" --head HEAD
+          else
+            python3 .github/scripts/detect_changes.py --event "$EVENT_NAME"
+          fi
+
+  quality:
+    name: quality (lint, typecheck, build)
+    needs: changes
+    if: needs.changes.outputs.run_quality == 'true' || needs.changes.outputs.run_version_check == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Check version parity
+        if: needs.changes.outputs.run_version_check == 'true'
+        run: python .github/scripts/release_version.py check
+      - name: Install Poetry
+        if: needs.changes.outputs.run_quality == 'true'
+        run: pipx install "poetry>=2.2,<3"
+      - name: Install dependencies (PyPI)
+        if: needs.changes.outputs.run_quality == 'true'
+        run: |
+          poetry env use python
+          poetry install --no-interaction
+      - name: Lint & Format
+        if: needs.changes.outputs.run_quality == 'true'
+        run: |
+          poetry run ruff check .
+          poetry run ruff format --check .
+      - name: Typecheck
+        if: needs.changes.outputs.run_quality == 'true'
+        run: poetry run mypy
+      - name: Build package
+        if: needs.changes.outputs.run_quality == 'true'
+        run: poetry build
+
   unittests-python:
     name: unittests-python (${{ matrix.os }}, py${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.run_python_tests == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.12"
-          - os: ubuntu-latest
-            python: "3.13"
-          - os: ubuntu-latest
-            python: "3.14"
-          - os: macos-latest
-            python: "3.12"
-          - os: macos-latest
-            python: "3.14"
+      matrix: ${{ fromJson(needs.changes.outputs.matrix_json) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Check version parity
-        run: python .github/scripts/release_version.py check
       - name: Install Poetry
         run: pipx install "poetry>=2.2,<3"
       - name: Install dependencies (PyPI)
         run: |
           poetry env use python
           poetry install --no-interaction
-      - name: Lint & Format
-        run: |
-          poetry run ruff check .
-          poetry run ruff format --check .
-      - name: Typecheck
-        run: poetry run mypy
       - name: Install DuckDB fts extension
+        if: needs.changes.outputs.need_duckdb == 'true'
         run: poetry run python -c "import duckdb; c=duckdb.connect(); c.execute('INSTALL fts'); c.execute('LOAD fts')"
-      - name: Unit tests (offline)
+      - name: Unit tests (full offline suite + coverage)
+        if: needs.changes.outputs.full_suite == 'true'
         run: poetry run pytest -q --cov -m "not perf"
         env:
           HYPOTHESIS_PROFILE: ci
-      - name: Build package
-        run: poetry build
+      - name: Unit tests (impacted targets only)
+        if: needs.changes.outputs.full_suite != 'true'
+        env:
+          HYPOTHESIS_PROFILE: ci
+          PYTEST_TARGETS: ${{ needs.changes.outputs.pytest_targets }}
+        run: |
+          read -r -a targets <<< "$PYTEST_TARGETS"
+          poetry run pytest -q --no-cov -m "not perf" "${targets[@]}"
 
   launcher-check:
     name: launcher-check (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.run_launcher == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

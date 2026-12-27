@@ -5,6 +5,7 @@ on:
     paths:
       - "pyproject.toml"
       - "poetry.lock"
+      - "package.json"
       - ".github/workflows/trivy.yml"
   push:
     branches:
@@ -13,6 +14,7 @@ on:
     paths:
       - "pyproject.toml"
       - "poetry.lock"
+      - "package.json"
       - ".github/workflows/trivy.yml"
   schedule:
     - cron: "0 7 * * 1"

@@ -7,7 +7,7 @@ on:
       - "pyproject.toml"
       - "poetry.lock"
       - ".github/scripts/**"
-      - ".github/workflows/*.yml"
+      - ".github/workflows/supply-chain-check.yml"
   push:
     branches:
       - main
@@ -16,7 +16,7 @@ on:
       - "pyproject.toml"
       - "poetry.lock"
       - ".github/scripts/**"
-      - ".github/workflows/*.yml"
+      - ".github/workflows/supply-chain-check.yml"
   schedule:
     - cron: "0 8 * * 1"
   workflow_dispatch:
