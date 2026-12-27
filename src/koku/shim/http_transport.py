@@ -115,7 +115,7 @@ class LoopbackMCPServer:
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
-            def _read_rpc(self) -> tuple[object, str, dict[str, object]] | None:
+            def _read_rpc(self) -> tuple[bool, object, str, dict[str, object]] | None:
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                 except ValueError:
@@ -133,11 +133,13 @@ class LoopbackMCPServer:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_rpc"})
                     return None
                 method = req.get("method")
-                params = req.get("params", {})
+                raw_params = req.get("params")
+                params = {} if raw_params is None else raw_params
                 if not isinstance(method, str) or not isinstance(params, dict):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_rpc"})
                     return None
-                return req.get("id"), method, params
+                has_id = "id" in req
+                return has_id, req.get("id"), method, params
 
             def do_POST(self) -> None:
                 agent_id = self._check_headers()
@@ -149,7 +151,20 @@ class LoopbackMCPServer:
                 parsed = self._read_rpc()
                 if parsed is None:
                     return
-                req_id, method, params = parsed
+                has_id, req_id, method, params = parsed
+                if not has_id:
+                    if not method.startswith("notifications/"):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_rpc"})
+                        return
+                    # JSON-RPC 2.0 notification (e.g. notifications/initialized): no response body.
+                    self.send_response(HTTPStatus.ACCEPTED)
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.close_connection = True
+                    return
                 try:
                     result = server_ref._dispatcher(agent_id, method, params)
                 except EngineError as exc:

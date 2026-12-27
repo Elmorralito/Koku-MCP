@@ -200,6 +200,13 @@ def test_copilot_cli_and_antigravity_adapters_read_and_enforce_boundary(tmp_path
 def test_launcher_five_host_syntax_and_shipped_skills() -> None:
     node = shutil.which("node")
     if node is not None:
+        check = subprocess.run(
+            [node, "--check", str(ROOT / "launcher" / "koku-mcp.mjs")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0
         proc = subprocess.run(
             [node, str(ROOT / "launcher" / "koku-mcp.mjs"), "--help"],
             capture_output=True,
@@ -210,6 +217,8 @@ def test_launcher_five_host_syntax_and_shipped_skills() -> None:
         assert "gemini" in proc.stdout
         assert "antigravity" in proc.stdout
         assert "copilot" in proc.stdout
+        assert "--http-url" in proc.stdout
+        assert "--consolidated" in proc.stdout
 
     koku_skill = (ROOT / "plugin" / "skills" / "koku" / "SKILL.md").read_text(encoding="utf-8")
     sync_skill = (ROOT / "plugin" / "skills" / "koku-sync" / "SKILL.md").read_text(encoding="utf-8")
