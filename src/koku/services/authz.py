@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from koku.engine.errors import EngineError
+from koku.security import presence
 from koku.services.base import Service
 from koku.services.handles import EnvironmentHandles
 from koku.services.runtime import Runtime
@@ -33,25 +34,57 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
+def require_user_presence(
+    action: str,
+    *,
+    platform: str | None = None,
+    which: presence.BinaryFinder | None = None,
+    runner: presence.CommandRunner | None = None,
+) -> presence.PresenceResult:
+    """R2-04 optional OS presence gate: raise ``CTX-AUTHZ-PRESENCE`` if not verified."""
+    _ = action
+    result = presence.verify_user_presence(platform=platform, which=which, runner=runner)
+    if not result.verified:
+        raise EngineError("CTX-AUTHZ-PRESENCE")
+    return result
+
+
 def require_interactive_tty(
     action: str,
     *,
     stdin: object | None = None,
     ui_token: str | None = None,
     expected_ui_token: str | None = None,
+    enforce_user_presence: bool | None = None,
+    presence_runner: presence.CommandRunner | None = None,
+    presence_which: presence.BinaryFinder | None = None,
+    presence_platform: str | None = None,
 ) -> None:
     """R2-04 mitigation: refuse privileged CLI writes when stdin is not a TTY.
 
     A signed one-time loopback UI action token (``ui_token`` matching ``expected_ui_token``)
-    satisfies the check when triggered from the local Control Plane UI.
+    satisfies the check when triggered from the local Control Plane UI. When
+    ``KOKU_REQUIRE_USER_PRESENCE`` is enabled (or ``enforce_user_presence=True``), the OS
+    user-presence backend must also verify physical presence (``CTX-AUTHZ-PRESENCE``).
     """
-    if ui_token and expected_ui_token and hmac.compare_digest(ui_token, expected_ui_token):
-        return
+    token_ok = bool(
+        ui_token and expected_ui_token and hmac.compare_digest(ui_token, expected_ui_token)
+    )
     stream = sys.stdin if stdin is None else stdin
     isatty = getattr(stream, "isatty", None)
-    if callable(isatty) and bool(isatty()):
-        return
-    raise EngineError("CTX-AUTHZ-TTY")
+    tty_ok = bool(callable(isatty) and isatty())
+    if not (token_ok or tty_ok):
+        raise EngineError("CTX-AUTHZ-TTY")
+    need_presence = (
+        presence.presence_required() if enforce_user_presence is None else enforce_user_presence
+    )
+    if need_presence:
+        require_user_presence(
+            action,
+            platform=presence_platform,
+            which=presence_which,
+            runner=presence_runner,
+        )
 
 
 @dataclass(frozen=True, slots=True)

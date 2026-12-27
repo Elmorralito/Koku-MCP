@@ -35,6 +35,9 @@ PHRASES = {
     "CTX-MIN-040": "the claude, cursor-agent or gemini CLI is not installed or not signed in "
     "(cursor-agent also needs CURSOR_API_KEY)",
     "CTX-SEC-062": "models run only through the claude, cursor-agent or gemini CLI (ADR-073)",
+    "CTX-AUTHZ-TTY": "this action requires an interactive terminal or local UI approval",
+    "CTX-AUTHZ-PRESENCE": "OS user-presence verification failed or is unavailable "
+    "(KOKU_REQUIRE_USER_PRESENCE is enabled)",
     "CTX-MIN-041": "source was rejected",
     "CTX-MIN-042": "source is too large",
     "CTX-MIN-043": "source type is not supported in phase 1",
