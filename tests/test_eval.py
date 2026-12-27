@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import random
@@ -9,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from koku.cli.evaluate import add_eval_arguments
 from koku.eval.live import (
     FROZEN,
     PRIVATE,
+    _encoder,
     _hold_out,
     _with_ci,
     make_questions,
@@ -26,6 +29,7 @@ from koku.memory.link import link
 from koku.memory.store import MemoryStore
 from koku.pointers.generator import run
 from koku.redact import Redactor
+from koku.vector.onnx import FastEmbedOnnxEmbedder
 from tests.support import Corpus, claude_line, write_session
 
 
@@ -318,3 +322,29 @@ def test_live_eval_ingests_gemini_and_antigravity_and_handles_missing_dirs(
     )
     assert empty_report.ingest.get("sessions", 0) == 0
     assert empty_report.counts["turns"] == 0
+
+
+def test_eval_cli_accepts_onnx_encoder_and_fails_cleanly_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = argparse.ArgumentParser()
+    add_eval_arguments(parser)
+    parsed = parser.parse_args(["--live", "--encoder", "onnx", "--encoder", "hash"])
+    assert parsed.encoder == ["onnx", "hash"]
+
+    monkeypatch.setattr(FastEmbedOnnxEmbedder, "is_available", staticmethod(lambda: False))
+    with pytest.raises(RuntimeError, match="fastembed"):
+        _encoder("onnx")
+
+    monkeypatch.setattr(FastEmbedOnnxEmbedder, "is_available", staticmethod(lambda: True))
+
+    def _fail_load(_self: FastEmbedOnnxEmbedder) -> None:
+        raise OSError("missing cache")
+
+    monkeypatch.setattr(FastEmbedOnnxEmbedder, "load", _fail_load)
+    with pytest.raises(RuntimeError, match="not cached locally"):
+        _encoder("onnx")
+
+    monkeypatch.setattr(FastEmbedOnnxEmbedder, "load", lambda _self: None)
+    loaded = _encoder("onnx")
+    assert isinstance(loaded, FastEmbedOnnxEmbedder)
