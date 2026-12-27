@@ -8,6 +8,7 @@ Sensitivity handling: lines hold raw user text in memory only; never logged.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from collections.abc import Iterator, Mapping
@@ -17,10 +18,12 @@ from koku.sources._jsonl import parse_timestamp, scan_jsonl_transcript, take_new
 from koku.sources.base import (
     Boundary,
     CursorEntry,
+    RawSession,
     RawTurn,
     ScanStats,
     SessionBatch,
     clean_user_text,
+    home_relative,
     paths_in,
     program_of,
     sha256_hex,
@@ -141,11 +144,19 @@ class GeminiCliAdapter:
         self._newest = newest
 
     def files(self) -> list[Path]:
-        """Discover Gemini CLI session JSONL files under ``base``."""
+        """Discover Gemini CLI session ``.jsonl`` and ``.json`` files under ``base``."""
         if not self._base.is_dir():
             return []
-        found = sorted(self._base.glob("**/chats/session-*.jsonl"))
-        found.extend(p for p in sorted(self._base.glob("session-*.jsonl")) if p not in found)
+        found: list[Path] = []
+        for pattern in (
+            "**/chats/session-*.jsonl",
+            "**/chats/session-*.json",
+            "session-*.jsonl",
+            "session-*.json",
+        ):
+            for path in sorted(self._base.glob(pattern)):
+                if path not in found:
+                    found.append(path)
         return take_newest(found, self._newest)
 
     def scan(
@@ -158,14 +169,71 @@ class GeminiCliAdapter:
         """Yield admitted Gemini CLI session batches."""
         boundary = Boundary.of(root, extra)
         for path in self.files():
-            batch = scan_jsonl_transcript(
-                path,
-                source=NAME,
-                external_id=path.stem,
-                boundary=boundary,
-                cursors=cursors,
-                stats=stats,
-                parse_line=_parse_line,
-            )
+            if path.suffix.casefold() == ".json":
+                batch = _scan_json_session(path, boundary, cursors, stats)
+            else:
+                batch = scan_jsonl_transcript(
+                    path,
+                    source=NAME,
+                    external_id=path.stem,
+                    boundary=boundary,
+                    cursors=cursors,
+                    stats=stats,
+                    parse_line=_parse_line,
+                )
             if batch is not None:
                 yield batch
+
+
+def _scan_json_session(  # noqa: PLR0911
+    path: Path,
+    boundary: Boundary,
+    cursors: Mapping[str, CursorEntry],
+    stats: ScanStats,
+) -> SessionBatch | None:
+    """Read a single-document Gemini CLI ``session-*.json`` file (``messages[]``)."""
+    try:
+        st = path.stat()
+    except OSError:
+        stats.add("unreadable")
+        return None
+    locator = home_relative(path)
+    prev = cursors.get(locator)
+    if prev is not None and prev.size == st.st_size and prev.mtime == st.st_mtime:
+        stats.add("unchanged")
+        return None
+    try:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        stats.add("malformed")
+        return None
+    if not isinstance(doc, Mapping):
+        return None
+    cwd = str(doc.get("cwd") or doc.get("projectRoot") or doc.get("workspace") or "")
+    messages = doc.get("messages")
+    if not isinstance(messages, list):
+        return None
+    session_id = str(doc.get("sessionId") or path.stem)
+    branch = str(doc.get("branch") or "")
+    title = str(doc.get("title") or "")
+    turns: list[RawTurn] = []
+    for idx, entry in enumerate(messages, start=1):
+        if not isinstance(entry, Mapping):
+            continue
+        line_cwd, line_branch, line_title, line_turns = _parse_line(entry, locator, idx)
+        cwd = cwd or line_cwd
+        branch = branch or line_branch
+        title = title or line_title
+        turns.extend(line_turns)
+    if not cwd or not boundary.admits(cwd):
+        stats.add("outside_boundary")
+        return None
+    if not turns:
+        return None
+    stats.add("sessions")
+    return SessionBatch(
+        RawSession(NAME, session_id, cwd, branch=branch, title=title),
+        turns,
+        CursorEntry(locator, st.st_size, st.st_mtime, len(raw), sha256_hex(raw[:4096])),
+    )

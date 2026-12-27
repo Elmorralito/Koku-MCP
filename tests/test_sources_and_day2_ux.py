@@ -1,0 +1,220 @@
+"""Tests for cursor-cli chats, gemini .json sessions, koku up, shim auto-start, and hooks."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from koku.cli import hook
+from koku.cli import main as cli_main
+from koku.engine.keys import MemoryKeyStore
+from koku.engine.service import Engine
+from koku.memory.store import MemoryStore
+from koku.shim import _ensure_engine
+from koku.sources.base import ScanStats
+from koku.sources.cursor import CursorAdapter
+from koku.sources.gemini_cli import GeminiCliAdapter
+from koku.vector.embed import HashingEmbedder
+
+
+def test_cursor_cli_chats_read_only_and_boundary(tmp_path: Path) -> None:
+    proj = tmp_path / "my-app"
+    proj.mkdir()
+    ws_hash = hashlib.md5(str(proj.resolve()).encode("utf-8"), usedforsecurity=False).hexdigest()
+    chat_dir = tmp_path / "cursor_home" / "chats" / ws_hash / "chat-uuid-1"
+    chat_dir.mkdir(parents=True)
+    db_path = chat_dir / "store.db"
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("CREATE TABLE blobs (id TEXT PRIMARY KEY, data BLOB)")
+        meta_hex = json.dumps({"name": "CLI Auth Fix", "createdAt": 1735000000000}).encode().hex()
+        conn.execute("INSERT INTO meta VALUES ('0', ?)", (meta_hex,))
+        conn.execute(
+            "INSERT INTO blobs VALUES (?, ?)",
+            ("b1", json.dumps({"role": "user", "content": "Switch auth to PKCE"}).encode()),
+        )
+        conn.execute(
+            "INSERT INTO blobs VALUES (?, ?)",
+            (
+                "b2",
+                json.dumps(
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {"type": "text", "text": "Switched auth flow to PKCE."},
+                            {
+                                "type": "tool_use",
+                                "name": "edit_file",
+                                "input": {"path": "src/auth.py"},
+                            },
+                        ],
+                    }
+                ).encode(),
+            ),
+        )
+        # Binary/protobuf blob must be skipped cleanly without error.
+        conn.execute("INSERT INTO blobs VALUES (?, ?)", ("b3", b"\x0a\x02\x08\x01"))
+        conn.commit()
+    finally:
+        conn.close()
+
+    adapter = CursorAdapter(user_dir=tmp_path / "no_user", home_dir=tmp_path / "cursor_home")
+    stats = ScanStats()
+    batches = list(adapter.scan(proj, {}, stats))
+    assert len(batches) == 1
+    batch = batches[0]
+    assert batch.session.external_id == "cli-chat-uuid-1"
+    assert batch.session.title == "CLI Auth Fix"
+    texts = [t.text for t in batch.turns]
+    assert "Switch auth to PKCE" in texts
+    assert "Switched auth flow to PKCE." in texts
+    assert any(t.kind == "tool_call" and t.tool == "edit_file" for t in batch.turns)
+
+    # Incremental cursor skips unchanged store.db on second pass.
+    cursors = {batch.cursor.locator: batch.cursor}
+    stats2 = ScanStats()
+    assert list(adapter.scan(proj, cursors, stats2)) == []
+    assert stats2.counts["unchanged"] == 1
+
+
+def test_gemini_cli_reads_json_session_format(tmp_path: Path) -> None:
+    proj = tmp_path / "repo"
+    proj.mkdir()
+    chats = tmp_path / "gemini_tmp" / "proj" / "chats"
+    chats.mkdir(parents=True)
+    session_file = chats / "session-2026-12-27.json"
+    session_file.write_text(
+        json.dumps(
+            {
+                "sessionId": "gem-json-1",
+                "cwd": str(proj),
+                "messages": [
+                    {"id": "m1", "role": "user", "content": "Always run mypy strict on src/"},
+                    {"id": "m2", "role": "model", "content": "Noted, running mypy strict."},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    adapter = GeminiCliAdapter(tmp_path / "gemini_tmp")
+    stats = ScanStats()
+    batches = list(adapter.scan(proj, {}, stats))
+    assert len(batches) == 1
+    assert batches[0].session.external_id == "gem-json-1"
+    assert [t.text for t in batches[0].turns] == [
+        "Always run mypy strict on src/",
+        "Noted, running mypy strict.",
+    ]
+
+
+def test_koku_up_end_to_end_and_nested_repo_warning(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("KOKU_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("KOKU_MASTER_KEY", "ab" * 32)
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+    (home / ".gemini" / "antigravity").mkdir(parents=True)
+
+    # Parent folder with two nested git repos triggers a warning.
+    parent = tmp_path / "Projects"
+    (parent / "repo-a" / ".git").mkdir(parents=True)
+    (parent / "repo-b" / ".git").mkdir(parents=True)
+    (parent / "README.md").write_text("# Workspace\n\nAlways use pytest.\n", encoding="utf-8")
+
+    rc = cli_main(["up", str(parent), "--home", str(home), "--no-index", "--json"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["env_id"]
+    assert "cursor" in out["detected_hosts"]
+    assert "antigravity" in out["detected_hosts"]
+    assert "cursor" in out["enabled_sources"]
+    assert "antigravity" in out["enabled_sources"]
+    assert "cursor" in out["synced_hosts"]
+    assert out["warnings"]
+
+
+def test_hook_supports_cursor_and_gemini_aliases(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    eng = Engine(tmp_path / "data", MemoryKeyStore(), embedder=HashingEmbedder())
+    try:
+        env_id = eng.setup(root, "eng", "internal")
+        eng.services.handles.with_env(
+            env_id,
+            lambda env: MemoryStore(env).put_context_card(
+                card_id="card-gemini",
+                card_kind="project_snapshot",
+                scope_id=env_id,
+                summary="Use loopback HTTP MCP on 41900.",
+                token_est=10,
+            ),
+        )
+        # Gemini CLI BeforeAgent alias
+        payload = json.dumps({"session_id": "s-gem-1", "cwd": str(root), "prompt": "check mcp"})
+        out = io.StringIO()
+        assert hook.run(["BeforeAgent"], io.StringIO(payload), out, client=eng) == 0
+        body = json.loads(out.getvalue())
+        assert body["hookSpecificOutput"]["hookEventName"] == "BeforeAgent"
+        assert "loopback HTTP MCP" in body["hookSpecificOutput"]["additionalContext"]
+
+        # Cursor preToolUse alias (exits 0 cleanly)
+        cur_payload = json.dumps(
+            {
+                "session_id": "s-cur-1",
+                "cwd": str(root),
+                "tool_name": "edit_file",
+                "tool_input": {"path": "src/app.py"},
+            }
+        )
+        out2 = io.StringIO()
+        assert hook.run(["preToolUse"], io.StringIO(cur_payload), out2, client=eng) == 0
+    finally:
+        eng.close()
+
+
+def test_shim_ensure_engine_respects_no_autostart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _DeadClient:
+        def ping(self) -> bool:
+            return False
+
+    monkeypatch.setenv("KOKU_NO_AUTOSTART", "1")
+    assert _ensure_engine(tmp_path / "missing.sock", _DeadClient()) is False  # type: ignore[arg-type]
+
+
+def test_koku_status_includes_sources_and_memory_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("KOKU_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("KOKU_MASTER_KEY", "cd" * 32)
+    root = tmp_path / "app"
+    root.mkdir()
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+
+    assert (
+        cli_main(
+            ["up", str(root), "--home", str(home), "--sources", "cursor", "--no-index", "--no-sync"]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert cli_main(["status", "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "sources: cursor" in out
+    assert "memory: 0 sessions, 0 turns, 0 pointers" in out

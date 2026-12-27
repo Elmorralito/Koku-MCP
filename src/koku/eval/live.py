@@ -73,6 +73,7 @@ from koku.security.keys import generate_data_key
 from koku.sources.antigravity import AntigravityAdapter
 from koku.sources.base import SOURCES, Adapter
 from koku.sources.claude_code import ClaudeCodeAdapter
+from koku.sources.copilot_cli import CopilotCliAdapter
 from koku.sources.cursor import CursorAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
 from koku.storage.environment import EnvironmentFile
@@ -148,6 +149,7 @@ def run_live(  # noqa: PLR0912, PLR0915
     cursor_user: Path | None = None,
     cursor_home: Path | None = None,
     gemini_base: Path | None = None,
+    copilot_base: Path | None = None,
     antigravity_base: Path | None = None,
     home: Path | None = None,
     progress: TextIO | None = None,
@@ -179,6 +181,7 @@ def run_live(  # noqa: PLR0912, PLR0915
                     transcripts_below_root=all_projects,
                 ),
                 GeminiCliAdapter(gemini_base, newest=sessions),
+                CopilotCliAdapter(copilot_base),
                 AntigravityAdapter(antigravity_base, newest=sessions),
             ]
             redactor = for_home(home)

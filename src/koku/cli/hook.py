@@ -29,7 +29,30 @@ from koku.engine.client import Client, SocketClient
 from koku.engine.errors import EngineError
 from koku.engine.paths import socket_path
 
-_EDIT_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+_EDIT_TOOLS = frozenset(
+    {
+        "Write",
+        "Edit",
+        "MultiEdit",
+        "NotebookEdit",
+        "write_file",
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "StrReplace",
+    }
+)
+_EVENT_ALIASES: Mapping[str, str] = {
+    "PreToolUse": "PreToolUse",
+    "preToolUse": "PreToolUse",  # Cursor
+    "BeforeTool": "PreToolUse",  # Gemini CLI
+    "UserPromptSubmit": "UserPromptSubmit",
+    "BeforeAgent": "UserPromptSubmit",  # Gemini CLI
+    "SessionStart": "SessionStart",
+    "PreCompact": "PreCompact",
+    "SessionEnd": "SessionEnd",
+}
 _PUSH_EVENTS = frozenset({"PreToolUse", "UserPromptSubmit"})
 _EVENTS = frozenset({"PreCompact", "SessionStart", "SessionEnd", *_PUSH_EVENTS})
 #: docs/v1/04 §13: a push waits at most this long for the engine.
@@ -44,8 +67,9 @@ def run(
     stdout: TextIO,
     client: Client | None = None,
 ) -> int:
-    """Handle one hook event. Always returns 0."""
-    event = args[0] if args else ""
+    """Handle one hook event (Claude Code, Cursor, or Gemini CLI). Always returns 0."""
+    raw_event = args[0] if args else ""
+    event = _EVENT_ALIASES.get(raw_event, "")
     try:
         payload = _payload(stdin)
         if event not in _EVENTS or payload is None:
@@ -61,9 +85,9 @@ def run(
         if event == "PreCompact":
             _save(engine, env_id, session, payload)
         elif event == "PreToolUse":
-            _push(engine, env_id, session, payload, stdout)
+            _push(engine, env_id, session, payload, stdout, event_name=raw_event)
         elif event == "UserPromptSubmit":
-            _prompt(engine, env_id, session, payload, stdout)
+            _prompt(engine, env_id, session, payload, stdout, event_name=raw_event)
         elif event == "SessionEnd":
             _save(engine, env_id, session, payload)
         else:
@@ -114,25 +138,41 @@ def _emit(stdout: TextIO, event: str, text: object) -> None:
 
 
 def _push(
-    engine: Client, env_id: str, session: str, payload: Mapping[str, object], stdout: TextIO
+    engine: Client,
+    env_id: str,
+    session: str,
+    payload: Mapping[str, object],
+    stdout: TextIO,
+    *,
+    event_name: str = "PreToolUse",
 ) -> None:
     tool = payload.get("tool_name")
     args = payload.get("tool_input")
     if tool not in _EDIT_TOOLS or not isinstance(args, dict):
         return
-    target = args.get("file_path") or args.get("notebook_path")
+    target = (
+        args.get("file_path")
+        or args.get("notebook_path")
+        or args.get("Path")
+        or args.get("path")
+        or args.get("TargetFile")
+    )
     if isinstance(target, str) and target:
-        _emit(stdout, "PreToolUse", engine.push_context(env_id, session, [target]).get("text"))
+        _emit(stdout, event_name, engine.push_context(env_id, session, [target]).get("text"))
 
 
 def _prompt(
-    engine: Client, env_id: str, session: str, payload: Mapping[str, object], stdout: TextIO
+    engine: Client,
+    env_id: str,
+    session: str,
+    payload: Mapping[str, object],
+    stdout: TextIO,
+    *,
+    event_name: str = "UserPromptSubmit",
 ) -> None:
     prompt = payload.get("prompt")
     if isinstance(prompt, str) and prompt:
-        _emit(
-            stdout, "UserPromptSubmit", engine.push_for_prompt(env_id, session, prompt).get("text")
-        )
+        _emit(stdout, event_name, engine.push_for_prompt(env_id, session, prompt).get("text"))
 
 
 def _start(engine: Client, env_id: str, session: str, source: str, stdout: TextIO) -> None:
