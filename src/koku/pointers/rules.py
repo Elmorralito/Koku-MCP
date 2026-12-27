@@ -64,6 +64,46 @@ _APPROVAL = re.compile(
     r"perfect|s[ií]|dale|de acuerdo|option [a-z0-9]|opci[oó]n [a-z0-9])",
     re.IGNORECASE,
 )
+#: Adversative pushback or a question after a leading "yes" is not an approval (eval audit #14).
+_APPROVAL_PUSHBACK = re.compile(
+    r"\b(but|however|except|though|don'?t want|do not want|rather not|instead)\b|\?",
+    re.IGNORECASE,
+)
+_IMMEDIATE_NEXT_STEP = re.compile(
+    r"^\s*(?:start|begin|run|do|continue with|go ahead)\b.*\bnext step\b",
+    re.IGNORECASE,
+)
+_HARNESS_BOILERPLATE = re.compile(
+    r"^(?:implement the (?:attached )?plan as specified|"
+    r"perform any necessary follow[- ]up actions in response to the subagent)",
+    re.IGNORECASE,
+)
+_GENERIC_OPEN_WORDS = frozenset(
+    {
+        "item",
+        "items",
+        "thing",
+        "things",
+        "check",
+        "address",
+        "list",
+        "show",
+        "review",
+        "work",
+        "current",
+        "open",
+        "remaining",
+        "else",
+        "phase",
+        "step",
+        "steps",
+        "implementation",
+        "change",
+        "changes",
+        "this",
+        "that",
+    }
+)
 _PROPOSAL = re.compile(
     r"(should i|shall i|would you like|do you want|want me to|option [a-z0-9]|recommend|"
     r"i suggest|i propose|which (?:one|option)|\?)",
@@ -181,7 +221,19 @@ def _usable(sentence: str) -> bool:
         and "[REDACTED:" not in sentence
         and not stripped.startswith(("$", "#!", "{", "<", "|", ">"))
         and not _SLASH_CMD.match(stripped)
+        and not _HARNESS_BOILERPLATE.match(stripped)
     )
+
+
+def usable_open_thread(sentence: str) -> bool:
+    """Whether an ``_OPEN`` match carries concrete subject matter (not a stub or steering cmd)."""
+    stripped = sentence.strip()
+    if stripped.endswith((":", "?")) or _IMMEDIATE_NEXT_STEP.match(stripped):
+        return False
+    specific = [
+        w for w in content_words(stripped) if w not in _CUE_WORDS and w not in _GENERIC_OPEN_WORDS
+    ]
+    return len(set(specific)) >= 2
 
 
 def _instruction(sentence: str) -> bool:
@@ -225,7 +277,13 @@ def _from_user_turn(turn: TurnRow, previous: TurnRow | None) -> list[Draft]:
                 (turn.id, previous.id),
             )
         )
-    if previous is not None and parts and _APPROVAL.search(parts[0]) and len(turn.text) <= 160:
+    if (
+        previous is not None
+        and parts
+        and _APPROVAL.search(parts[0])
+        and not _APPROVAL_PUSHBACK.search(parts[0])
+        and len(turn.text) <= 160
+    ):
         proposal = _proposal_sentence(previous.text)
         note = who_decided_text(previous.text) if proposal else ""
         if note:
@@ -241,7 +299,7 @@ def _from_user_turn(turn: TurnRow, previous: TurnRow | None) -> list[Draft]:
             )
     for index, sentence in enumerate(parts):
         if not _instruction(sentence):
-            if _OPEN.search(sentence) and not sentence.rstrip().endswith("?"):
+            if _OPEN.search(sentence) and usable_open_thread(sentence):
                 found.append(
                     Draft(
                         "open_thread",
@@ -285,7 +343,7 @@ def _from_user_turn(turn: TurnRow, previous: TurnRow | None) -> list[Draft]:
             )
         if _CLOSED.search(sentence) and not _OPEN.search(sentence):
             found.append(Draft("closure", subject_of(sentence), "", "do", (turn.id,)))
-        if _OPEN.search(sentence) and not sentence.rstrip().endswith("?"):
+        if _OPEN.search(sentence) and usable_open_thread(sentence):
             found.append(
                 Draft(
                     "open_thread", subject_of(sentence), clip(sentence, MAX_TEXT), "do", (turn.id,)

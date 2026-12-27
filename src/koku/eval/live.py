@@ -67,7 +67,7 @@ from koku.memory.store import MemoryStore, now_utc
 from koku.memory.text import clip, content_words, sentences
 from koku.pointers.generator import SYSTEM_PROMPT, Budget, template_texts
 from koku.pointers.generator import run as run_pointers
-from koku.pointers.rules import CUES
+from koku.pointers.rules import CUES, usable_open_thread
 from koku.redact.redactor import for_home
 from koku.security.keys import generate_data_key
 from koku.sources.antigravity import AntigravityAdapter
@@ -413,14 +413,23 @@ def _hold_out(store: MemoryStore, share: float, rng: random.Random) -> list[_Hel
     with store.env.transaction():
         store.env.execute("DELETE FROM mem_turns WHERE list_contains(?, session_id)", [ids])
         store.env.execute("DELETE FROM mem_sessions WHERE list_contains(?, id)", [ids])
-    # A cue that also appears in a kept session is answerable after all: drop it.
+    # A cue that also appears (or strongly overlaps) in a kept session is answerable: drop it.
     kept = {
         str(r[0])
         for r in store.env.execute(
             "SELECT DISTINCT text FROM mem_turns WHERE role = 'user' AND kind = 'text'"
         ).fetchall()
     }
-    return [c for c in cues if not any(c.text in text for text in kept)]
+    kept_words = [set(content_words(t)) for t in kept]
+    out: list[_Held] = []
+    for c in cues:
+        if any(c.text in text for text in kept):
+            continue
+        cw = set(content_words(c.text))
+        if len(cw) >= 3 and any(len(cw & kw) / len(cw | kw) >= 0.75 for kw in kept_words if kw):
+            continue
+        out.append(c)
+    return out
 
 
 def _unanswerable_hashes(path: Path) -> set[str]:
@@ -455,12 +464,15 @@ def _cue(text: str) -> str:
     """The first sentence of ``text`` that states a decision, preference, correction or plan."""
     for sentence in sentences(text):
         words = sentence.split()
-        if (
-            5 <= len(words) <= 40
-            and "[REDACTED" not in sentence
-            and any(c.search(sentence) for c in CUES)
-        ):
-            return sentence
+        if not (5 <= len(words) <= 40 and "[REDACTED" not in sentence):
+            continue
+        matched = [c for c in CUES if c.search(sentence)]
+        if not matched:
+            continue
+        # If the sentence only matched _OPEN (last entry in CUES), require concrete subject matter.
+        if len(matched) == 1 and matched[0] is CUES[-1] and not usable_open_thread(sentence):
+            continue
+        return sentence
     return ""
 
 
@@ -737,23 +749,37 @@ def load_questions(store: MemoryStore, path: Path) -> tuple[list[LiveQuestion], 
     """
     out: list[LiveQuestion] = []
     missing = 0
+    seen_qids: set[str] = set()
+    seen_typed_hashes: set[tuple[str, str]] = set()
     by_hash = {
-        str(r[0]): (str(r[1]), str(r[2] or ""))
+        str(r[0]): (str(r[1]), str(r[2] or ""), str(r[3] or ""))
         for r in store.env.execute(
-            "SELECT raw_hash, id, episode_id FROM mem_turns WHERE text <> ''"
+            "SELECT t.raw_hash, t.id, t.episode_id, s.source "
+            "FROM mem_turns t JOIN mem_sessions s ON s.id = t.session_id "
+            "WHERE t.text <> ''"
         ).fetchall()
     }
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         q = LiveQuestion(**json.loads(line))
+        if q.qid and q.qid in seen_qids:
+            missing += 1
+            continue
         if q.type in ("echo", "lexical"):
-            found = by_hash.get(q.gold_hash)
-            if found is None:
+            key = (q.type, q.gold_hash)
+            if key in seen_typed_hashes:
                 missing += 1
                 continue
+            found = by_hash.get(q.gold_hash)
+            if found is None or (q.source and found[2] and q.source != found[2]):
+                missing += 1
+                continue
+            seen_typed_hashes.add(key)
             q.gold, q.gold_turns = [found[0]], [found[0]]
             q.lenient = [found[1]] if found[1] else []
+        if q.qid:
+            seen_qids.add(q.qid)
         out.append(q)
     return out, missing
 

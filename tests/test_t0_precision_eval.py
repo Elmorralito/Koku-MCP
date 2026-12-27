@@ -66,3 +66,45 @@ def test_t0_paraphrased_precision_and_recall_baseline() -> None:
 
     assert precision >= 0.70, f"T0 precision regressed: {precision:.2f}"
     assert recall >= 0.70, f"T0 recall regressed: {recall:.2f}"
+
+
+def test_t0_audit_negative_patterns_filtered() -> None:
+    # 1. Leading "yes" with adversative pushback/question is not a who_decided approval.
+    pushback = _to_turns(
+        "audit-1",
+        [
+            {"role": "assistant", "text": "Should I enable Cognito login for the portal?"},
+            {
+                "role": "user",
+                "text": "yes but I don't want to login to cognito, what is the purpose?",
+            },
+        ],
+    )
+    assert all(d.kind != "who_decided" for d in drafts_for(pushback))
+
+    # 2. Truncated bullet stub, immediate next-step command, and generic chatter are dropped.
+    noisy_open = _to_turns(
+        "audit-2",
+        [
+            {"role": "user", "text": "Address the pending items:"},
+            {"role": "user", "text": "Start the next step implementation"},
+            {"role": "user", "text": "check what is pending for this item"},
+            {
+                "role": "user",
+                "text": "Implement the attached plan as specified. Do not edit the plan.",
+            },
+        ],
+    )
+    assert all(d.kind != "open_thread" for d in drafts_for(noisy_open))
+
+    # 3. Concrete domain open thread still passes.
+    concrete_open = _to_turns(
+        "audit-3",
+        [
+            {
+                "role": "user",
+                "text": "Delete the atlantis.yaml symlink as follow-up in this PR.",
+            }
+        ],
+    )
+    assert any(d.kind == "open_thread" for d in drafts_for(concrete_open))

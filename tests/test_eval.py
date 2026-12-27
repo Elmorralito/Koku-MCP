@@ -7,6 +7,7 @@ import io
 import json
 import os
 import random
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -15,10 +16,12 @@ from koku.cli.evaluate import add_eval_arguments
 from koku.eval.live import (
     FROZEN,
     PRIVATE,
+    LiveQuestion,
     _encoder,
     _hold_out,
     _reranker,
     _with_ci,
+    load_questions,
     make_questions,
     mcnemar_exact,
     render,
@@ -385,3 +388,65 @@ def test_live_eval_progress_output_and_quiet_flag(tmp_path: Path, corpus: Corpus
     assert "embed hash" in out
     assert "score hash" in out
     assert "score fts-only" in out
+
+
+def test_load_questions_rejects_duplicate_qid_hash_and_source_mismatch(
+    tmp_path: Path, store: MemoryStore, corpus: Corpus, adapters: list
+) -> None:
+    ingest(store.env, corpus.root, adapters, redactor=Redactor())
+    row = store.env.execute(
+        "SELECT t.raw_hash, s.source FROM mem_turns t JOIN mem_sessions s ON s.id = t.session_id "
+        "WHERE t.role = 'user' AND t.text <> '' LIMIT 1"
+    ).fetchone()
+    assert row is not None
+    raw_hash, real_source = str(row[0]), str(row[1])
+    wrong_source = "antigravity" if real_source != "antigravity" else "cursor"
+    frozen = tmp_path / "frozen.jsonl"
+    rows = [
+        LiveQuestion(
+            qid="EC001",
+            type="echo",
+            text="Valid question",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Duplicate qid
+        LiveQuestion(
+            qid="EC001",
+            type="echo",
+            text="Dup qid",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Duplicate (type, gold_hash) with new qid
+        LiveQuestion(
+            qid="EC002",
+            type="echo",
+            text="Dup hash",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Source mismatch (wrong source claiming another source's turn)
+        LiveQuestion(
+            qid="EC003",
+            type="echo",
+            text="Wrong source",
+            gold_hash=raw_hash,
+            source=wrong_source,
+        ),
+        # Lexical question sharing the same gold_hash with echo is allowed
+        LiveQuestion(
+            qid="LE001",
+            type="lexical",
+            text="Lexical baseline",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+    ]
+    frozen.write_text(
+        "\n".join(json.dumps(asdict(r)) for r in rows) + "\n",
+        encoding="utf-8",
+    )
+    loaded, missing = load_questions(store, frozen)
+    assert [q.qid for q in loaded] == ["EC001", "LE001"]
+    assert missing == 3
