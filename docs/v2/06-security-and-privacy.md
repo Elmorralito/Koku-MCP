@@ -92,8 +92,11 @@ Unchanged: ids and counts only, never text. The ingest counts (`read`, `admitted
 0. Teaching approvals: every local channel (CLI, socket, loopback UI) ends at the same engine,
    which cannot tell a person from an agent that runs `koku teach … --yes` through its shell
    tool with the person's shell permission. Only a host-rendered elicitation is out of the
-   model's reach. A user-presence check at apply time (keychain item needing Touch ID or the
-   password) would close this; not built (ADR-069 "Residual risk"). Risk R2-04.
+   model's reach. An optional, fail-closed OS user-presence gate (`KOKU_REQUIRE_USER_PRESENCE=1`,
+   `src/koku/security/presence.py`) is available for macOS (`LAContext`), Linux (`pkexec`), and
+   Windows (Windows Hello), wired into `services/authz.py:require_interactive_tty`
+   (`CTX-AUTHZ-PRESENCE`); it remains opt-in by default so headless/CI flows keep working.
+   Risk R2-04.
 1. Regex redaction misses novel secret formats and free-text personal data; Presidio improves
    recall but is optional (needs spaCy models, ~16 ms per turn). The vendor formats of ADR-072
    D3 narrow the first gap, not the second. Risk R2-01.
