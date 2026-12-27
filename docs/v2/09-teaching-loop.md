@@ -338,9 +338,11 @@ regression test in `tests/test_teach.py` / `tests/test_teach_surfaces.py`:
 Also hardened: the UI answers 500 without a traceback, drops slow clients, and only keyed
 requests keep it alive; the embed step cannot raise out of `apply`.
 
-Known limitation (finding 12): a person's statement `deactivate` and a later security quarantine
-share the status `quarantined`, so `reactivate`/undo cannot tell them apart. Reactivate checks
-that the log has a live person's deactivate, which covers the common case; a separate status
-would need a `StatementStatus` change across v1 and is left for the statements follow-up.
+Known limitation (finding 12, reviewed 2026-12-26 for #18): a person's statement `deactivate` and
+a later security quarantine share the status `quarantined`. In `src/koku/memory/teach.py`,
+`reactivate` already enforces `deactivated_by_person` via `statement_overrides()` so it only
+revives a person's own deactivation (never a security quarantine). Combined with PR #25 (overview
+filter counts and canvas ARIA role), this is accepted for `v1.0.0`; a dedicated `StatementStatus`
+enum value remains a future enhancement.
 Not changed (outside this change): the engine's IPC loop stops its serving thread on an
 unexpected non-`EngineError` exception; no teaching input was found that triggers it.

@@ -225,12 +225,14 @@ D1 makes the last condition structural.
   model session would send them off the machine. A person labels `pointers_to_label.jsonl`
   (ADR-062).
 
-### D12. HNSW: deferred
-- DuckDB's `vss` extension is not bundled. Turning it on means `INSTALL vss`, a runtime
-  download of native code from extensions.duckdb.org, and its index persistence is
-  experimental.
-- Exact search stays. HNSW is reconsidered past about 200k vectors, or when the extension can be
-  vendored through PyPI.
+### D12. HNSW: deferred (verified 2026-12-26, #19)
+- DuckDB's `vss` extension is not bundled. Verified on `duckdb 2.0.1`:
+  `SELECT extension_name, installed, loaded FROM duckdb_extensions() WHERE extension_name = 'vss'`
+  returns `[('vss', False, False)]`. Turning it on means `INSTALL vss`, a runtime download of
+  native code from extensions.duckdb.org, and its index persistence is experimental.
+- Exact search stays for `v1.0.0` (already meets P95 ≤ 400 ms at 100k turns, 100% offline, and
+  cross-platform with encrypted vaults). HNSW is reconsidered past about 200k vectors, or when
+  the extension can be vendored through PyPI.
 
 ## Consequences
 - The policy is one file. `tests/security/test_policy.py` checks every gate for every label,
