@@ -16,7 +16,7 @@ from koku.memory.consolidate import build_episode, consolidate, segment
 from koku.memory.decay import FLOOR, strength
 from koku.memory.ingest import ingest
 from koku.memory.link import link
-from koku.memory.recall import Query, _sufficiency, recall
+from koku.memory.recall import Query, _sufficiency, _top_term_coverage, recall
 from koku.memory.store import MemoryStore
 from koku.redact import Redactor
 from koku.sources.claude_code import ClaudeCodeAdapter
@@ -264,6 +264,23 @@ def test_sufficiency_verdict() -> None:
     assert _sufficiency(scored, one, agree=False)["verdict"] == "INSUFFICIENT"  # rankings disagree
     assert _sufficiency(scored, one, agree=True)["verdict"] == "LIKELY_SUFFICIENT"
     assert _sufficiency(scored, one)["verdict"] == "LIKELY_SUFFICIENT"  # keyword-only
+    # Low query term coverage abstains in both keyword-only and hybrid modes (issue #14).
+    assert _sufficiency(scored, one, term_coverage=0.20)["verdict"] == "INSUFFICIENT"
+    assert _sufficiency(scored, one, term_coverage=0.50)["verdict"] == "LIKELY_SUFFICIENT"
+    assert _sufficiency(scored, one, agree=True, term_coverage=0.15)["verdict"] == "INSUFFICIENT"
+    assert (
+        _sufficiency(scored, one, agree=True, term_coverage=0.30)["verdict"] == "LIKELY_SUFFICIENT"
+    )
+    # _top_term_coverage skips short queries (<3 content words) and unions top 5 delivered nodes.
+    assert _top_term_coverage("bun frontend", one) is None
+    assert _top_term_coverage("frontend package manager bun", {"nodes": []}) == 0.0
+    multi = {
+        "nodes": [
+            {"id": "PT-1", "text": "Use bun for frontend"},
+            {"id": "TU-1", "text": "We switched the package manager"},
+        ]
+    }
+    assert _top_term_coverage("frontend package manager bun", multi) == 1.0
 
 
 def test_forget_leaves_no_derived_text(store: MemoryStore, corpus: Corpus, adapters: list) -> None:

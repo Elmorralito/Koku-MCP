@@ -43,6 +43,10 @@ CANDIDATES = 60
 #: 1.15 → 1.4 in legacy-item, ADR-072 D7).
 POINTER_BOOST = 1.4
 AGREE_TOP = 10
+#: Minimum query content-word coverage across the top delivered nodes (when query has >= 3 terms)
+#: to avoid false LIKELY_SUFFICIENT verdicts on unanswerable queries (issue #14).
+MIN_TERM_COVERAGE_FTS = 0.35
+MIN_TERM_COVERAGE_HYBRID = 0.20
 _HISTORY = re.compile(r"\b(why|before|previously|used to|changed|history|antes|por qu[eé])\b", re.I)
 _RELATIVE = re.compile(r"^(\d{1,4})([dwmy])$")
 KINDS = ("pointer", "preference", "episode", "turn")
@@ -159,9 +163,10 @@ def recall(
     pack["withheld"] = _withheld(store, history)
     pack["content_policy"] = CONTENT_POLICY
     # Vector and keyword search agreeing on a top result is the signal that the answer is in
-    # memory at all (live eval, top 10: 36 of 39 answerable questions agree, 4 of 7 unanswerable).
+    # memory at all; top-10 agreement + query term coverage calibrates abstention (issue #14).
     agree = None if not vector else bool(set(vector[:AGREE_TOP]) & set(keyword[:AGREE_TOP]))
-    pack["sufficiency"] = _sufficiency(scored, pack, agree=agree)
+    coverage = _top_term_coverage(query.text, pack)
+    pack["sufficiency"] = _sufficiency(scored, pack, agree=agree, term_coverage=coverage)
     if explain:
         pack["explain"] = _explanation(
             query,
@@ -599,11 +604,34 @@ def _withheld(store: MemoryStore, history: bool) -> dict[str, object]:
     return out
 
 
+def _top_term_coverage(query_text: str, pack: dict[str, object]) -> float | None:
+    """Fraction of query content words covered across the top 5 delivered nodes."""
+    q_terms = set(content_words(query_text))
+    if len(q_terms) < 3:
+        return None
+    nodes = pack.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        return 0.0
+    covered: set[str] = set()
+    for node in nodes[:5]:
+        if not isinstance(node, dict):
+            continue
+        text = str(node.get("text", ""))
+        if text:
+            covered.update(content_words(text))
+    return len(q_terms & covered) / len(q_terms)
+
+
 def _sufficiency(
-    scored: Sequence[tuple[float, str]], pack: dict[str, object], *, agree: bool | None = None
+    scored: Sequence[tuple[float, str]],
+    pack: dict[str, object],
+    *,
+    agree: bool | None = None,
+    term_coverage: float | None = None,
 ) -> dict[str, object]:
     # A best-cosine threshold was measured and rejected: neither encoder
-    # separates answerable from unanswerable questions by similarity; agreement does better.
+    # separates answerable from unanswerable questions by similarity; agreement + query term
+    # coverage does better (issue #14).
     nodes = pack.get("nodes")
     delivered = nodes if isinstance(nodes, list) else []
     if not delivered:
@@ -613,6 +641,15 @@ def _sufficiency(
             "verdict": "INSUFFICIENT",
             "reasons": [
                 "vector and keyword search share none of their top results — "
+                "this is probably not in memory; the nodes are the closest matches"
+            ],
+        }
+    min_cov = MIN_TERM_COVERAGE_FTS if agree is None else MIN_TERM_COVERAGE_HYBRID
+    if term_coverage is not None and term_coverage < min_cov:
+        return {
+            "verdict": "INSUFFICIENT",
+            "reasons": [
+                "top matches cover too few query terms — "
                 "this is probably not in memory; the nodes are the closest matches"
             ],
         }

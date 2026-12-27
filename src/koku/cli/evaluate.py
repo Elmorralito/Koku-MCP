@@ -23,7 +23,9 @@ def add_eval_arguments(evaluation: argparse.ArgumentParser) -> None:
     )
     evaluation.add_argument("--sessions", type=int, default=40)
     evaluation.add_argument("--questions", type=int, default=60)
-    evaluation.add_argument("--encoder", action="append", default=None, choices=["hash", "bge-m3"])
+    evaluation.add_argument(
+        "--encoder", action="append", default=None, choices=["hash", "onnx", "bge-m3"]
+    )
     evaluation.add_argument("--k", type=int, action="append", default=None)
     evaluation.add_argument("--out", default=None, help="root for .koku/heldout/private/live")
     evaluation.add_argument(

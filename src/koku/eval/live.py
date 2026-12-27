@@ -238,6 +238,17 @@ def _since(t0: float) -> float:
 def _encoder(name: str) -> Embedder:
     if name == "hash":
         return HashingEmbedder()
+    if name == "onnx":
+        from koku.vector.onnx import FastEmbedOnnxEmbedder  # noqa: PLC0415
+
+        if not FastEmbedOnnxEmbedder.is_available():
+            raise RuntimeError("fastembed is not installed; run `pip install fastembed`")
+        emb = FastEmbedOnnxEmbedder()
+        try:
+            emb.load()
+        except (RuntimeError, OSError, ValueError) as exc:
+            raise RuntimeError("onnx fastembed model weights are not cached locally") from exc
+        return emb
     from koku.mining.embedder_bge import load_encoder  # noqa: PLC0415
 
     encoder = load_encoder("bge-m3")
