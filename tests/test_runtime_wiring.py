@@ -5,6 +5,8 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -393,58 +395,63 @@ def test_socket_consolidated_backend_ipc_parity(tmp_path: Path) -> None:
         kind="domain_fact",
     )
 
-    sock_path = tmp_path / "engine.sock"
-    server = EngineServer(eng, sock_path)
-    server.start()
-    client = SocketClient(sock_path)
-    try:
-        backend = SocketConsolidatedBackend(client, lambda _c: "prj-ipc", agent_id="claude_code")
-        board = backend.orch_board(
-            view="next_steps", project_id="prj-ipc", limit=5, include_context=True, budget=450
-        )
-        assert board["ready_steps"][0]["id"] == "STP-IPC-1"  # type: ignore[index]
+    # macOS rejects AF_UNIX paths longer than 104 bytes; pytest's tmp_path exceeds that.
+    sock_parent = "/tmp" if sys.platform != "win32" else None
+    with tempfile.TemporaryDirectory(dir=sock_parent, prefix="koku-") as sock_dir:
+        sock_path = Path(sock_dir) / ("ipc.json" if sys.platform == "win32" else "e.sock")
+        server = EngineServer(eng, sock_path)
+        server.start()
+        client = SocketClient(sock_path)
+        try:
+            backend = SocketConsolidatedBackend(
+                client, lambda _c: "prj-ipc", agent_id="claude_code"
+            )
+            board = backend.orch_board(
+                view="next_steps", project_id="prj-ipc", limit=5, include_context=True, budget=450
+            )
+            assert board["ready_steps"][0]["id"] == "STP-IPC-1"  # type: ignore[index]
 
-        claimed = backend.orch_act(
-            {
-                "action": "claim",
-                "project_id": "prj-ipc",
-                "step_id": "STP-IPC-1",
-                "lock_paths": ["src/koku/shim/consolidated.py"],
-            }
-        )
-        assert claimed["status"] == "claimed"
-
-        released = backend.orch_act(
-            {"action": "release", "project_id": "prj-ipc", "step_id": "STP-IPC-1"}
-        )
-        assert released["status"] == "released"
-
-        synced = backend.sync_ingest(
-            provider="github",
-            project_id="prj-ipc",
-            items=[
+            claimed = backend.orch_act(
                 {
-                    "external_uid": "gh_node:I_ipc1",
-                    "display_uri": "github://acme/ipc#1",
-                    "title": "IPC sync item",
-                    "status": "open",
+                    "action": "claim",
+                    "project_id": "prj-ipc",
+                    "step_id": "STP-IPC-1",
+                    "lock_paths": ["src/koku/shim/consolidated.py"],
                 }
-            ],
-        )
-        assert synced["created"] == 1
+            )
+            assert claimed["status"] == "claimed"
 
-        recalled = backend.brain_recall(
-            query="federated recall IPC",
-            project_id="prj-ipc",
-            include_global=True,
-            budget=350,
-            level="l0",
-            since="",
-            kinds=(),
-            explain=True,
-        )
-        assert "nodes" in recalled
-        assert "explain" in recalled
-    finally:
-        server.close()
-        eng.close()
+            released = backend.orch_act(
+                {"action": "release", "project_id": "prj-ipc", "step_id": "STP-IPC-1"}
+            )
+            assert released["status"] == "released"
+
+            synced = backend.sync_ingest(
+                provider="github",
+                project_id="prj-ipc",
+                items=[
+                    {
+                        "external_uid": "gh_node:I_ipc1",
+                        "display_uri": "github://acme/ipc#1",
+                        "title": "IPC sync item",
+                        "status": "open",
+                    }
+                ],
+            )
+            assert synced["created"] == 1
+
+            recalled = backend.brain_recall(
+                query="federated recall IPC",
+                project_id="prj-ipc",
+                include_global=True,
+                budget=350,
+                level="l0",
+                since="",
+                kinds=(),
+                explain=True,
+            )
+            assert "nodes" in recalled
+            assert "explain" in recalled
+        finally:
+            server.close()
+            eng.close()
