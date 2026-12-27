@@ -21,8 +21,10 @@ from types import FrameType
 
 from koku.cli.common import fail, local_engine
 from koku.cli.ui_server import FlightDeckServer
+from koku.engine import daemon
 from koku.engine import hosts as host_sync
 from koku.engine.errors import EngineError
+from koku.engine.paths import socket_path
 
 COMMANDS: tuple[str, ...] = ("learn", "sync-hosts", "deck")
 DEFAULT_HTTP_URL = "http://127.0.0.1:41900/mcp"
@@ -181,6 +183,8 @@ def _run_sync_hosts(parsed: argparse.Namespace) -> int:
 
 
 def _run_deck(parsed: argparse.Namespace) -> int:
+    if daemon.socket_answers(socket_path()):
+        return fail(EngineError("CTX-ENG-001"))
     try:
         engine = local_engine()
     except EngineError as exc:

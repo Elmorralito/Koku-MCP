@@ -28,6 +28,7 @@ PHRASES = {
     "CTX-KEY-003": "no recovery key was issued for this data directory",
     "CTX-KEY-004": "the recovery key was rejected: mistyped, or issued for another data directory",
     "CTX-KEY-005": "a recovery key is already issued; run again with --yes to replace it",
+    "CTX-KEY-006": "no OS keychain backend available; set KOKU_MASTER_KEY or unlock SecretService",
     "CTX-STO-070": "a data file is missing or damaged; restore the data directory from a backup",
     "CTX-STO-072": "a data file could not be copied (is the disk full?); nothing changed",
     "CTX-SEC-061": "models run through your Claude Code or Cursor CLI and the text leaves this "

@@ -170,14 +170,17 @@ _CUE_WORDS = frozenset(
 
 
 _URL = re.compile(r"\b(?:https?|ftp|file)://|\bwww\.", re.IGNORECASE)
+_SLASH_CMD = re.compile(r"^/[a-z][a-z0-9_-]*(?:\s|$)", re.IGNORECASE)
 
 
 def _usable(sentence: str) -> bool:
+    stripped = sentence.lstrip()
     return (
         3 <= len(sentence.split()) <= 60
         and len(sentence) <= _MAX_SENTENCE
         and "[REDACTED:" not in sentence
-        and not sentence.lstrip().startswith(("$", "#!", "{", "<", "|", ">"))
+        and not stripped.startswith(("$", "#!", "{", "<", "|", ">"))
+        and not _SLASH_CMD.match(stripped)
     )
 
 
