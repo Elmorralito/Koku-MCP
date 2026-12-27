@@ -53,7 +53,9 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypeVar
+from typing import TextIO, TypeVar
+
+from tqdm import tqdm
 
 from koku.engine import brain
 from koku.engine.errors import EngineError
@@ -125,7 +127,7 @@ class LiveReport:
     notes: list[str] = field(default_factory=list)
 
 
-def run_live(  # noqa: PLR0915
+def run_live(  # noqa: PLR0912, PLR0915
     *,
     root: Path | None = None,
     all_projects: bool = False,
@@ -147,6 +149,7 @@ def run_live(  # noqa: PLR0915
     gemini_base: Path | None = None,
     antigravity_base: Path | None = None,
     home: Path | None = None,
+    progress: TextIO | None = None,
 ) -> tuple[LiveReport, Path]:
     """Run the live eval and write its private outputs. Returns the report and the output dir."""
     home = home or Path.home()
@@ -157,6 +160,7 @@ def run_live(  # noqa: PLR0915
     scratch = Path(tempfile.mkdtemp(prefix="koku-live-"))
     report = LiveReport(boundary="all projects below home" if all_projects else "one project")
     rng = random.Random(seed)  # noqa: S311
+    ui = _EvalProgress(progress)
     try:
         env = EnvironmentFile.create(scratch / "live.duckdb", generate_data_key())
         try:
@@ -176,9 +180,14 @@ def run_live(  # noqa: PLR0915
                 AntigravityAdapter(antigravity_base, newest=sessions),
             ]
             redactor = for_home(home)
+            ui.note("ingesting sessions...")
             t0 = time.perf_counter()
             report.ingest = ingest(env, boundary, adapters, redactor=redactor)
             report.stages_s["ingest"] = _since(t0)
+            ui.note(
+                f"ingested {report.ingest.get('sessions', 0)} sessions, "
+                f"{report.ingest.get('turns_stored', 0)} turns ({report.stages_s['ingest']}s)"
+            )
             if questions_file is None:
                 held = _hold_out(store, holdout, rng)
             else:
@@ -187,10 +196,13 @@ def run_live(  # noqa: PLR0915
                 held = []
                 removed = _remove_sessions_of(store, _unanswerable_hashes(questions_file))
                 report.notes.append(f"{removed} held-out sessions of the frozen set removed")
+            ui.note("consolidating & linking...")
             t0 = time.perf_counter()
             consolidate(store)
             link(store, boundary)
             report.stages_s["consolidate_link"] = _since(t0)
+            ui.note(f"consolidated & linked ({report.stages_s['consolidate_link']}s)")
+            ui.note("generating T0 pointers...")
             t0 = time.perf_counter()
             pointer_report = run_pointers(store, redactor=redactor, budget=Budget())
             report.stages_s["pointers_t0"] = _since(t0)
@@ -199,6 +211,10 @@ def run_live(  # noqa: PLR0915
                 "model_estimated_tokens_per_run": _model_estimate(store),
             }
             report.counts = store.counts()
+            ui.note(
+                f"pointers ready: {report.counts.get('pointers_active', 0)} active "
+                f"({report.stages_s['pointers_t0']}s)"
+            )
             if questions_file is not None:
                 qs, missing = load_questions(store, questions_file)
                 if missing:
@@ -208,14 +224,31 @@ def run_live(  # noqa: PLR0915
             report.questions = dict(Counter(q.type for q in qs))
             hits: dict[str, list[int | None]] = {}
             for name in encoders:
+                ui.note(f"loading encoder {name}...")
                 embedder = _encoder(name)
                 t0 = time.perf_counter()
-                embed_missing(store, embedder, limit=1_000_000)
+                on_embed, close_embed = ui.bar(f"embed {name}", "node")
+                try:
+                    embed_missing(store, embedder, limit=1_000_000, on_progress=on_embed)
+                finally:
+                    close_embed()
                 report.stages_s[f"embed_{name}"] = _since(t0)
-                metrics, ranks = score(env, qs, embedder, ks, budget=budget, seed=seed)
+                on_score, close_score = ui.bar(f"score {name}", "q")
+                try:
+                    metrics, ranks = score(
+                        env, qs, embedder, ks, budget=budget, seed=seed, on_progress=on_score
+                    )
+                finally:
+                    close_score()
                 report.per_encoder[embedder.model_id] = metrics
                 hits[embedder.model_id] = ranks
-            metrics, ranks = score(env, qs, None, ks, budget=budget, seed=seed)
+            on_fts, close_fts = ui.bar("score fts-only", "q")
+            try:
+                metrics, ranks = score(
+                    env, qs, None, ks, budget=budget, seed=seed, on_progress=on_fts
+                )
+            finally:
+                close_fts()
             report.per_encoder["fts-only"] = metrics
             hits["fts-only"] = ranks
             report.comparisons = compare(hits, qs, k=5 if 5 in ks else max(ks))
@@ -229,6 +262,64 @@ def run_live(  # noqa: PLR0915
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     return report, out_dir
+
+
+class _EvalProgress:
+    """Counts-only progress notes and ``tqdm`` bars for ``koku eval --live``."""
+
+    def __init__(self, out: TextIO | None) -> None:
+        self._out = out
+
+    def note(self, text: str) -> None:
+        if self._out is not None:
+            self._out.write(f"[eval] {text}\n")
+            self._out.flush()
+
+    def bar(
+        self, desc: str, unit: str
+    ) -> tuple[Callable[[int, int], None] | None, Callable[[], None]]:
+        if self._out is None:
+            return None, _noop
+        out = self._out
+        holder: list[tqdm[object]] = []
+
+        def _update(done: int, total: int) -> None:
+            if total <= 0:
+                return
+            if not holder:
+                holder.append(
+                    tqdm(
+                        total=total,
+                        initial=min(done, total),
+                        desc=desc,
+                        unit=unit,
+                        file=out,
+                        ascii=True,
+                        leave=True,
+                        dynamic_ncols=False,
+                        mininterval=0.25,
+                    )
+                )
+                return
+            bar = holder[0]
+            delta = min(done, total) - bar.n
+            if delta > 0:
+                bar.update(delta)
+
+        def _close() -> None:
+            if holder:
+                holder[0].close()
+                holder.clear()
+
+        return _update, _close
+
+
+def _noop() -> None:
+    return None
+
+
+def _noop_progress(_done: int, _total: int) -> None:
+    return None
 
 
 def _since(t0: float) -> float:
@@ -650,6 +741,7 @@ def score(  # noqa: PLR0915
     *,
     budget: int = DEFAULT_BUDGET,
     seed: int = 7,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> tuple[dict[str, object], list[int | None]]:
     """Metrics for one encoder (``None`` = keyword only), and the strict rank per question."""
     store = MemoryStore(env)
@@ -660,7 +752,10 @@ def score(  # noqa: PLR0915
     verdicts: list[str] = []
     stale_served: list[bool] = []
     tokens: list[int] = []  # what the pack cost, per question
-    for q in qs:
+    total_qs = len(qs)
+    tick = on_progress or _noop_progress
+    tick(0, total_qs)
+    for idx, q in enumerate(qs, start=1):
         t0 = time.perf_counter()
         try:
             body = brain.recall_memory(env, embedder, query=q.text, budget=budget)
@@ -688,6 +783,7 @@ def score(  # noqa: PLR0915
                 rank = None  # the old answer came first: wrong for "what is current"
         strict.append(rank)
         lenient.append(rank if rank is not None else _first(ranked, set(q.lenient)))
+        tick(idx, total_qs)
     metrics: dict[str, object] = {
         "latency_ms_p50": round(statistics.median(latencies), 1) if latencies else None,
         "latency_ms_p95": round(_p95(latencies), 1) if latencies else None,

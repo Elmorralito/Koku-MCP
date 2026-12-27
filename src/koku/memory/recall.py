@@ -165,8 +165,11 @@ def recall(
     # Vector and keyword search agreeing on a top result is the signal that the answer is in
     # memory at all; top-10 agreement + query term coverage calibrates abstention (issue #14).
     agree = None if not vector else bool(set(vector[:AGREE_TOP]) & set(keyword[:AGREE_TOP]))
+    semantic = bool(vector) and not encoder.startswith("hash")
     coverage = _top_term_coverage(query.text, pack)
-    pack["sufficiency"] = _sufficiency(scored, pack, agree=agree, term_coverage=coverage)
+    pack["sufficiency"] = _sufficiency(
+        scored, pack, agree=agree, term_coverage=coverage, semantic=semantic
+    )
     if explain:
         pack["explain"] = _explanation(
             query,
@@ -628,10 +631,12 @@ def _sufficiency(
     *,
     agree: bool | None = None,
     term_coverage: float | None = None,
+    semantic: bool = False,
 ) -> dict[str, object]:
     # A best-cosine threshold was measured and rejected: neither encoder
     # separates answerable from unanswerable questions by similarity; agreement + query term
-    # coverage does better (issue #14).
+    # coverage does better (issue #14). Dense semantic encoders skip the lexical coverage gate
+    # when rankings already agree so zero-overlap paraphrases are not falsely abstained.
     nodes = pack.get("nodes")
     delivered = nodes if isinstance(nodes, list) else []
     if not delivered:
@@ -645,7 +650,7 @@ def _sufficiency(
             ],
         }
     min_cov = MIN_TERM_COVERAGE_FTS if agree is None else MIN_TERM_COVERAGE_HYBRID
-    if term_coverage is not None and term_coverage < min_cov:
+    if term_coverage is not None and term_coverage < min_cov and not (semantic and agree is True):
         return {
             "verdict": "INSUFFICIENT",
             "reasons": [

@@ -271,6 +271,16 @@ def test_sufficiency_verdict() -> None:
     assert (
         _sufficiency(scored, one, agree=True, term_coverage=0.30)["verdict"] == "LIKELY_SUFFICIENT"
     )
+    # Dense semantic encoders with agreeing rankings allow zero-overlap paraphrases,
+    # while disagreeing rankings still abstain.
+    assert (
+        _sufficiency(scored, one, agree=True, term_coverage=0.0, semantic=True)["verdict"]
+        == "LIKELY_SUFFICIENT"
+    )
+    assert (
+        _sufficiency(scored, one, agree=False, term_coverage=0.0, semantic=True)["verdict"]
+        == "INSUFFICIENT"
+    )
     # _top_term_coverage skips short queries (<3 content words) and unions top 5 delivered nodes.
     assert _top_term_coverage("bun frontend", one) is None
     assert _top_term_coverage("frontend package manager bun", {"nodes": []}) == 0.0

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import random
@@ -348,3 +349,33 @@ def test_eval_cli_accepts_onnx_encoder_and_fails_cleanly_when_missing(
     monkeypatch.setattr(FastEmbedOnnxEmbedder, "load", lambda _self: None)
     loaded = _encoder("onnx")
     assert isinstance(loaded, FastEmbedOnnxEmbedder)
+
+
+def test_live_eval_progress_output_and_quiet_flag(tmp_path: Path, corpus: Corpus) -> None:
+    parser = argparse.ArgumentParser()
+    add_eval_arguments(parser)
+    assert parser.parse_args(["--live"]).quiet is False
+    assert parser.parse_args(["--live", "--quiet"]).quiet is True
+
+    buf = io.StringIO()
+    run_live(
+        root=corpus.root,
+        sessions=20,
+        questions=10,
+        holdout=0.0,
+        out_root=tmp_path / "repo",
+        claude_base=corpus.claude,
+        cursor_user=corpus.cursor_user,
+        cursor_home=corpus.cursor_home,
+        gemini_base=tmp_path / "no_gemini",
+        antigravity_base=tmp_path / "no_agy",
+        home=tmp_path,
+        progress=buf,
+    )
+    out = buf.getvalue()
+    assert "[eval] ingesting sessions..." in out
+    assert "[eval] consolidating & linking..." in out
+    assert "[eval] generating T0 pointers..." in out
+    assert "embed hash" in out
+    assert "score hash" in out
+    assert "score fts-only" in out

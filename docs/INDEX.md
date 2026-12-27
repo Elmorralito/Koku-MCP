@@ -21,6 +21,7 @@ this `docs/` directory.*
 | 11 | `v2/11-v1-readiness-review.md` | Pre-M0 release readiness review (historical snapshot; superseded in part by M0–M4) |
 | 12 | `v2/12-intelligent-workspace-architecture.md` | Implemented M1–M4 architecture: 3-tier vault federation, policy-enveloped plugin membrane, multi-agent AuthZ, 3-tier connectors, consolidated 7-tool MCP contract, and Flight Deck UI |
 | 13 | `v2/13-p1-verification-report.md` | P1 verification report for `#12` (security/UI/hook suite), `#13` (cold-start baselines), and `#14` (synthetic paraphrased T0 precision benchmark) |
+| 14 | `v2/14-eval-runbook-issue-14.md` | Step-by-step evaluation runbook for `#14` (human-paraphrased eval, T0 pointer labeling, multi-encoder benchmark, `v1.0.0` thresholds) |
 
 ## v2 decision records (`v2/decisions/`)
 

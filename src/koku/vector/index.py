@@ -56,6 +56,7 @@ def embed_missing(
     should_stop: object = None,
     when: datetime | None = None,
     acquire_write: Callable[[], AbstractContextManager[object]] | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, int]:
     """Embed nodes that lack a current vector, in batches. Counts only.
 
@@ -67,7 +68,10 @@ def embed_missing(
         todo = missing(store, embedder.model_id, limit)
     when = when or now_utc()
     done = 0
-    for start in range(0, len(todo), BATCH):
+    total = len(todo)
+    if on_progress is not None:
+        on_progress(0, total)
+    for start in range(0, total, BATCH):
         if callable(should_stop) and should_stop():
             break
         chunk = todo[start : start + BATCH]
@@ -90,7 +94,9 @@ def embed_missing(
                 [list(row) for row in rows],
             )
         done += len(chunk)
-    return {"embedded": done, "pending": len(todo) - done}
+        if on_progress is not None:
+            on_progress(done, total)
+    return {"embedded": done, "pending": total - done}
 
 
 def quantize_query(vec: Sequence[float]) -> list[int]:
