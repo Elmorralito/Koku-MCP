@@ -727,6 +727,48 @@ class OrchestrationService(Service):
             "stages": len(stages_raw),
         }
 
+    def act(
+        self,
+        vault_id: str,
+        *,
+        agent_id: str,
+        params: Mapping[str, object],
+    ) -> dict[str, object]:
+        """Dispatch one orchestration action (claim, release, update, propose_plan)."""
+        action = str(params.get("action") or "")
+        step_id = str(params.get("step_id") or "")
+        if action == "claim":
+            raw_paths = params.get("lock_paths", [])
+            lock_paths = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
+            raw_ttl = params.get("ttl_minutes", 30)
+            ttl = raw_ttl if isinstance(raw_ttl, int) and not isinstance(raw_ttl, bool) else 30
+            return self.claim_step(
+                vault_id,
+                step_id=step_id,
+                agent_id=agent_id,
+                ttl_minutes=ttl,
+                lock_paths=lock_paths,
+            )
+        if action == "release":
+            return self.release_step(vault_id, step_id=step_id, agent_id=agent_id)
+        if action == "update":
+            raw_ev = params.get("evidence_refs", [])
+            ev_refs = [str(e) for e in raw_ev] if isinstance(raw_ev, list) else []
+            return self.update_step(
+                vault_id,
+                step_id=step_id,
+                agent_id=agent_id,
+                outcome=str(params.get("outcome") or ""),
+                summary=str(params.get("summary") or ""),
+                evidence_refs=ev_refs,
+            )
+        if action == "propose_plan":
+            draft = params.get("plan_draft")
+            if not isinstance(draft, Mapping):
+                raise EngineError("CTX-ORCH-PLAN")
+            return self.propose_plan(vault_id, agent_id=agent_id, plan_draft=draft)
+        raise EngineError("CTX-ORCH-ACTION")
+
     def approve_plan(
         self,
         vault_id: str,

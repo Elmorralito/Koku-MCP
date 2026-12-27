@@ -51,6 +51,208 @@ CORE_PROMPT_NAMES: tuple[str, ...] = (
 )
 
 
+def core_tool_descriptors() -> list[dict[str, object]]:
+    """Compact MCP ``tools/list`` descriptors matching the 7 consolidated tools."""
+    read_ann = {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+    write_ann = {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    }
+    return [
+        {
+            "name": "brain_recall",
+            "description": (
+                "Federated recall across project, workspace, and global brain (L0 default)."
+            ),
+            "annotations": read_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "project_id": {"type": "string", "default": ""},
+                    "include_global": {"type": "boolean", "default": True},
+                    "budget": {"type": "integer", "default": 350},
+                    "level": {"type": "string", "default": "l0"},
+                    "since": {"type": "string", "default": ""},
+                    "kinds": {"type": "array", "items": {"type": "string"}},
+                    "explain": {"type": "boolean", "default": False},
+                },
+                "required": ["query"],
+            },
+        },
+        {
+            "name": "brain_context",
+            "description": (
+                "Rules, decisions, conflicts, and advisory file leases for a file or concept."
+            ),
+            "annotations": read_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "anchor": {"type": "string"},
+                    "project_id": {"type": "string", "default": ""},
+                    "budget": {"type": "integer", "default": 400},
+                },
+                "required": ["anchor"],
+            },
+        },
+        {
+            "name": "brain_get",
+            "description": "Fetch full detail, evidence turns, or lineage for one URN or node id.",
+            "annotations": read_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "urn_or_id": {"type": "string"},
+                    "level": {"type": "string", "default": "detail"},
+                },
+                "required": ["urn_or_id"],
+            },
+        },
+        {
+            "name": "brain_write",
+            "description": "Draft a fact/session note, propose a teaching edit, or promote a node.",
+            "annotations": write_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mode": {"type": "string", "default": "draft"},
+                    "text": {"type": "string", "default": ""},
+                    "detail": {"type": "string", "default": ""},
+                    "scope": {"type": "string", "default": "project"},
+                    "kind": {"type": "string", "default": "fact"},
+                    "target_id": {"type": "string", "default": ""},
+                    "action": {"type": "string", "default": ""},
+                    "why": {"type": "string", "default": ""},
+                    "evidence_quote": {"type": "string", "default": ""},
+                    "asset_uri": {"type": "string", "default": ""},
+                    "base": {"type": "string", "default": ""},
+                },
+            },
+        },
+        {
+            "name": "orch_board",
+            "description": (
+                "Return ready DAG steps, blockers, active leases, or stage progress rollup."
+            ),
+            "annotations": read_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "view": {"type": "string", "default": "next_steps"},
+                    "project_id": {"type": "string", "default": ""},
+                    "limit": {"type": "integer", "default": 5},
+                    "include_context": {"type": "boolean", "default": True},
+                    "budget": {"type": "integer", "default": 450},
+                },
+            },
+        },
+        {
+            "name": "orch_act",
+            "description": (
+                "Claim, update, release an orchestration step, or propose a new project plan."
+            ),
+            "annotations": write_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string"},
+                    "step_id": {"type": "string", "default": ""},
+                    "project_id": {"type": "string", "default": ""},
+                    "ttl_minutes": {"type": "integer", "default": 30},
+                    "lock_paths": {"type": "array", "items": {"type": "string"}},
+                    "outcome": {"type": "string", "default": ""},
+                    "summary": {"type": "string", "default": ""},
+                    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+                    "plan_draft": {"type": "object"},
+                },
+                "required": ["action"],
+            },
+        },
+        {
+            "name": "sync_ingest",
+            "description": "Ingest redacted external issue/PR/ticket snapshots by external_uid.",
+            "annotations": write_ann,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "provider": {"type": "string"},
+                    "project_id": {"type": "string"},
+                    "items": {"type": "array", "items": {"type": "object"}},
+                },
+                "required": ["provider", "project_id", "items"],
+            },
+        },
+    ]
+
+
+def core_resource_descriptors() -> list[dict[str, object]]:
+    """MCP ``resources/list`` descriptors for the consolidated hive surface."""
+    return [
+        {
+            "uri": "hive://project/map",
+            "name": "project_map",
+            "description": "Visible active projects under the current workspace profile.",
+            "mimeType": "application/json",
+        },
+        {
+            "uri": "hive://evidence/{urn}",
+            "name": "evidence_by_urn",
+            "description": "Evidence metadata for one URN or node identifier.",
+            "mimeType": "application/json",
+        },
+    ]
+
+
+def core_prompt_descriptors() -> list[dict[str, object]]:
+    """MCP ``prompts/list`` descriptors for the consolidated hive surface."""
+    return [
+        {
+            "name": "teach",
+            "description": (
+                "Review pending teaching candidates with the user before applying edits."
+            ),
+            "arguments": [],
+        },
+        {
+            "name": "sync_external",
+            "description": (
+                "Fetch updated external tracker items via a host connector and call sync_ingest."
+            ),
+            "arguments": [
+                {"name": "provider", "required": False},
+                {"name": "project_id", "required": False},
+            ],
+        },
+    ]
+
+
+def render_core_prompt(name: str, arguments: Mapping[str, object] | None = None) -> str:
+    """Render one consolidated prompt body by name, or raise ``CTX-IPC-002``."""
+    args = arguments or {}
+    if name == "teach":
+        return (
+            "Review pending teaching candidates with the user. Confirm, correct, or promote "
+            "each item using brain_write(mode='teach'|'promote'). Never apply unapproved edits."
+        )
+    if name == "sync_external":
+        provider = str(args.get("provider") or "github")
+        project_id = str(args.get("project_id") or "")
+        return (
+            f"Fetch updated {provider} issues/PRs/tickets using your host connector, map each "
+            "item to {external_uid, display_uri, kind, title, body, status, etag, updated_at}, "
+            f"and call sync_ingest(provider='{provider}', project_id='{project_id}', items=[...])."
+        )
+    raise EngineError("CTX-IPC-002")
+
+
 class ConsolidatedBackend(Protocol):
     """Minimal transport-agnostic backend for the consolidated 7-tool MCP server."""
 
@@ -285,18 +487,11 @@ def build_consolidated_server(backend: ConsolidatedBackend) -> MCPServer:
 
     @server.prompt(name="teach")
     def teach_prompt() -> str:
-        return (
-            "Review pending teaching candidates with the user. Confirm, correct, or promote "
-            "each item using brain_write(mode='teach'|'promote'). Never apply unapproved edits."
-        )
+        return render_core_prompt("teach")
 
     @server.prompt(name="sync_external")
     def sync_external_prompt(provider: str = "github", project_id: str = "") -> str:
-        return (
-            f"Fetch updated {provider} issues/PRs/tickets using your host connector, map each "
-            "item to {external_uid, display_uri, kind, title, body, status, etag, updated_at}, "
-            f"and call sync_ingest(provider='{provider}', project_id='{project_id}', items=[...])."
-        )
+        return render_core_prompt("sync_external", {"provider": provider, "project_id": project_id})
 
     return server
 
@@ -304,9 +499,28 @@ def build_consolidated_server(backend: ConsolidatedBackend) -> MCPServer:
 class SocketConsolidatedBackend(ConsolidatedBackend):
     """Thin shim-safe ``ConsolidatedBackend`` forwarding calls over :class:`Client`."""
 
-    def __init__(self, client: Client, env_resolver: object) -> None:
+    def __init__(
+        self,
+        client: Client,
+        env_resolver: object,
+        *,
+        agent_id: str = "default",
+        agent_token: str = "",
+    ) -> None:
         self._client = client
         self._resolve_env = env_resolver
+        self._agent_id = agent_id or "default"
+        self._agent_token = agent_token
+
+    @property
+    def agent_id(self) -> str:
+        """Resolved agent identifier from ``--agent`` (defaults to ``default``)."""
+        return self._agent_id
+
+    @property
+    def has_agent_token(self) -> bool:
+        """Whether a bearer token was supplied via ``KOKU_AGENT_TOKEN``."""
+        return bool(self._agent_token)
 
     def _env_id(self, project_id: str) -> str:
         if project_id:
@@ -327,12 +541,15 @@ class SocketConsolidatedBackend(ConsolidatedBackend):
         kinds: Sequence[str],
         explain: bool,
     ) -> Mapping[str, object]:
-        return self._client.memory_recall(
+        return self._client.federated_recall(
             self._env_id(project_id),
             query,
             budget=budget,
+            agent_id=self._agent_id,
+            include_global=include_global,
             since=since,
             kinds=kinds,
+            explain=explain,
         )
 
     def brain_context(self, *, anchor: str, project_id: str, budget: int) -> Mapping[str, object]:
@@ -362,15 +579,19 @@ class SocketConsolidatedBackend(ConsolidatedBackend):
         include_context: bool,
         budget: int,
     ) -> Mapping[str, object]:
-        return {
-            "project_id": self._env_id(project_id),
-            "view": view,
-            "ready_steps": [],
-            "hint": "Use loopback HTTP MCP (`koku engine --http-port 41900`) for live DAG ops.",
-        }
+        return self._client.orch_board(
+            self._env_id(project_id),
+            view=view,
+            limit=limit,
+            agent_id=self._agent_id,
+        )
 
     def orch_act(self, params: Mapping[str, object]) -> Mapping[str, object]:
-        raise EngineError("CTX-IPC-002")
+        return self._client.orch_act(
+            self._env_id(str(params.get("project_id") or "")),
+            agent_id=self._agent_id,
+            params=params,
+        )
 
     def sync_ingest(
         self,
@@ -379,7 +600,12 @@ class SocketConsolidatedBackend(ConsolidatedBackend):
         project_id: str,
         items: Sequence[Mapping[str, object]],
     ) -> Mapping[str, object]:
-        raise EngineError("CTX-IPC-002")
+        return self._client.sync_ingest(
+            self._env_id(project_id),
+            agent_id=self._agent_id,
+            provider=provider,
+            items=items,
+        )
 
     def project_map(self) -> Mapping[str, object]:
         return self._client.environment_map(self._env_id(""))

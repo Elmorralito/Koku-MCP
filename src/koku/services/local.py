@@ -157,6 +157,68 @@ class LocalClient:
         """``ctx_recall``. The result holds redacted user content; do not log it."""
         return self.services.recall.memory(env_id, query, budget, since, until, kinds, sources)
 
+    def federated_recall(
+        self,
+        env_id: str,
+        query: str,
+        *,
+        budget: int = 350,
+        agent_id: str = "default",
+        include_global: bool = True,
+        since: str = "",
+        until: str = "",
+        kinds: Sequence[str] = (),
+        sources: Sequence[str] = (),
+        explain: bool = False,
+    ) -> dict[str, object]:
+        """Federated 3-tier recall (``brain_recall``). Redacted user content; do not log it."""
+        return self.services.recall.federated_memory(
+            env_id,
+            query,
+            budget=budget,
+            agent_id=agent_id,
+            include_global=include_global,
+            since=since,
+            until=until,
+            kinds=kinds,
+            sources=sources,
+            explain=explain,
+        )
+
+    def orch_board(
+        self,
+        env_id: str,
+        *,
+        view: str = "next_steps",
+        limit: int = 5,
+        agent_id: str = "default",
+    ) -> dict[str, object]:
+        """Return ready DAG frontier steps or stage progress rollup."""
+        return self.services.orchestration.board(env_id, view=view, limit=limit, agent_id=agent_id)
+
+    def orch_act(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        params: Mapping[str, object],
+    ) -> dict[str, object]:
+        """Claim, release, update a step, or propose a project plan."""
+        return self.services.orchestration.act(env_id, agent_id=agent_id, params=params)
+
+    def sync_ingest(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        provider: str,
+        items: Sequence[Mapping[str, object]],
+    ) -> dict[str, object]:
+        """Ingest redacted Tier-2 external snapshots."""
+        return self.services.connector_sync.sync_ingest(
+            env_id, agent_id=agent_id, provider=provider, items=items
+        )
+
     def memory_pointers(
         self,
         env_id: str,

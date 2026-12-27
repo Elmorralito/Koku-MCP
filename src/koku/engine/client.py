@@ -142,6 +142,51 @@ class Client(Protocol):
     ) -> Mapping[str, object]:
         """Recall memory (ctx_recall). The result holds redacted user content; do not log it."""
 
+    def federated_recall(
+        self,
+        env_id: str,
+        query: str,
+        *,
+        budget: int = 350,
+        agent_id: str = "default",
+        include_global: bool = True,
+        since: str = "",
+        until: str = "",
+        kinds: Sequence[str] = (),
+        sources: Sequence[str] = (),
+        explain: bool = False,
+    ) -> Mapping[str, object]:
+        """Federated 3-tier recall (brain_recall). Holds redacted user content; do not log it."""
+
+    def orch_board(
+        self,
+        env_id: str,
+        *,
+        view: str = "next_steps",
+        limit: int = 5,
+        agent_id: str = "default",
+    ) -> Mapping[str, object]:
+        """Return ready DAG frontier steps or stage progress rollup."""
+
+    def orch_act(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        params: Mapping[str, object],
+    ) -> Mapping[str, object]:
+        """Claim, release, update a step, or propose a project plan."""
+
+    def sync_ingest(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        provider: str,
+        items: Sequence[Mapping[str, object]],
+    ) -> Mapping[str, object]:
+        """Ingest redacted Tier-2 external snapshots."""
+
     def memory_pointers(
         self,
         env_id: str,
@@ -286,7 +331,9 @@ _RETRY_AFTER_SEND = frozenset(
         "mine.progress",
         "query.run",
         "memory.recall",
+        "memory.federated",
         "memory.pointers",
+        "orch.board",
         "memory.get",
         "memory.explain",
         "memory.status",
@@ -539,6 +586,83 @@ class SocketClient:
                 "until": until,
                 "kinds": list(kinds),
                 "sources": list(sources),
+            },
+        )
+
+    def federated_recall(
+        self,
+        env_id: str,
+        query: str,
+        *,
+        budget: int = 350,
+        agent_id: str = "default",
+        include_global: bool = True,
+        since: str = "",
+        until: str = "",
+        kinds: Sequence[str] = (),
+        sources: Sequence[str] = (),
+        explain: bool = False,
+    ) -> Mapping[str, object]:
+        """Federated 3-tier recall over IPC. Holds redacted user content; do not log it."""
+        return self._call(
+            "memory.federated",
+            {
+                "env_id": env_id,
+                "query": query,
+                "budget": budget,
+                "agent_id": agent_id,
+                "include_global": include_global,
+                "since": since,
+                "until": until,
+                "kinds": list(kinds),
+                "sources": list(sources),
+                "explain": explain,
+            },
+        )
+
+    def orch_board(
+        self,
+        env_id: str,
+        *,
+        view: str = "next_steps",
+        limit: int = 5,
+        agent_id: str = "default",
+    ) -> Mapping[str, object]:
+        """Return ready DAG frontier steps or stage progress rollup over IPC."""
+        return self._call(
+            "orch.board",
+            {"env_id": env_id, "view": view, "limit": limit, "agent_id": agent_id},
+        )
+
+    def orch_act(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        params: Mapping[str, object],
+    ) -> Mapping[str, object]:
+        """Claim, release, update a step, or propose a project plan over IPC."""
+        return self._call(
+            "orch.act",
+            {"env_id": env_id, "agent_id": agent_id, "params": dict(params)},
+        )
+
+    def sync_ingest(
+        self,
+        env_id: str,
+        *,
+        agent_id: str = "default",
+        provider: str,
+        items: Sequence[Mapping[str, object]],
+    ) -> Mapping[str, object]:
+        """Ingest redacted Tier-2 external snapshots over IPC."""
+        return self._call(
+            "sync.ingest",
+            {
+                "env_id": env_id,
+                "agent_id": agent_id,
+                "provider": provider,
+                "items": [dict(item) for item in items],
             },
         )
 

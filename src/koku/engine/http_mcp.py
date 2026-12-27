@@ -9,12 +9,22 @@ Sensitivity handling: tool parameters and results may carry user content and are
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 
+from koku import __version__ as koku_version
 from koku.engine.errors import EngineError
 from koku.engine.service import Engine
-from koku.shim.consolidated import CORE_TOOL_NAMES, ConsolidatedBackend
+from koku.shim.consolidated import (
+    ConsolidatedBackend,
+    core_prompt_descriptors,
+    core_resource_descriptors,
+    core_tool_descriptors,
+    render_core_prompt,
+)
 from koku.shim.http_transport import LoopbackMCPServer
+
+_MCP_PROTOCOL_VERSION = "2025-03-26"
 
 
 class EngineConsolidatedBackend(ConsolidatedBackend):
@@ -121,39 +131,10 @@ class EngineConsolidatedBackend(ConsolidatedBackend):
 
     def orch_act(self, params: Mapping[str, object]) -> Mapping[str, object]:
         """Claim, release, update a step, or propose a project plan."""
-        action = str(params.get("action") or "")
         vault_id = self._vault(str(params.get("project_id") or ""))
-        step_id = str(params.get("step_id") or "")
-        orch = self._engine.services.orchestration
-        if action == "claim":
-            raw_paths = params.get("lock_paths", [])
-            lock_paths = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
-            return orch.claim_step(
-                vault_id,
-                step_id=step_id,
-                agent_id=self._agent_id,
-                ttl_minutes=int(params.get("ttl_minutes", 30)),  # type: ignore[call-overload]
-                lock_paths=lock_paths,
-            )
-        if action == "release":
-            return orch.release_step(vault_id, step_id=step_id, agent_id=self._agent_id)
-        if action == "update":
-            raw_ev = params.get("evidence_refs", [])
-            ev_refs = [str(e) for e in raw_ev] if isinstance(raw_ev, list) else []
-            return orch.update_step(
-                vault_id,
-                step_id=step_id,
-                agent_id=self._agent_id,
-                outcome=str(params.get("outcome") or ""),
-                summary=str(params.get("summary") or ""),
-                evidence_refs=ev_refs,
-            )
-        if action == "propose_plan":
-            draft = params.get("plan_draft")
-            if not isinstance(draft, Mapping):
-                raise EngineError("CTX-ORCH-PLAN")
-            return orch.propose_plan(vault_id, agent_id=self._agent_id, plan_draft=draft)
-        raise EngineError("CTX-ORCH-ACTION")
+        return self._engine.services.orchestration.act(
+            vault_id, agent_id=self._agent_id, params=params
+        )
 
     def sync_ingest(
         self,
@@ -187,18 +168,65 @@ def build_http_mcp_server(engine: Engine, *, port: int = 0) -> LoopbackMCPServer
         agent = engine.services.authz.authenticate_token(token)
         return None if agent is None else agent.agent_id
 
-    def _dispatch(agent_id: str, method: str, params: Mapping[str, object]) -> Mapping[str, object]:
+    def _dispatch(  # noqa: PLR0911
+        agent_id: str, method: str, params: Mapping[str, object]
+    ) -> Mapping[str, object]:
         backend = EngineConsolidatedBackend(engine, agent_id=agent_id)
+        if method == "initialize":
+            return {
+                "protocolVersion": _MCP_PROTOCOL_VERSION,
+                "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+                "serverInfo": {"name": "koku-hive", "version": koku_version},
+            }
+        if method in {"notifications/initialized", "ping"}:
+            return {}
         if method == "tools/list":
-            return {"tools": [{"name": name} for name in CORE_TOOL_NAMES]}
+            return {"tools": core_tool_descriptors()}
         if method == "tools/call":
             tool_name = str(params.get("name") or "")
             raw_args = params.get("arguments", {})
             args: Mapping[str, object] = raw_args if isinstance(raw_args, Mapping) else {}
             return _invoke_tool(backend, tool_name, args)
+        if method == "resources/list":
+            return {"resources": core_resource_descriptors()}
+        if method == "resources/read":
+            uri = str(params.get("uri") or "")
+            return _read_resource(backend, uri)
+        if method == "prompts/list":
+            return {"prompts": core_prompt_descriptors()}
+        if method == "prompts/get":
+            prompt_name = str(params.get("name") or "")
+            raw_args = params.get("arguments", {})
+            args = raw_args if isinstance(raw_args, Mapping) else {}
+            text = render_core_prompt(prompt_name, args)
+            return {
+                "description": prompt_name,
+                "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+            }
         return _invoke_tool(backend, method, params)
 
     return LoopbackMCPServer(authenticator=_authenticate, dispatcher=_dispatch, port=port)
+
+
+def _read_resource(backend: EngineConsolidatedBackend, uri: str) -> Mapping[str, object]:
+    if uri == "hive://project/map":
+        payload = backend.project_map()
+    elif uri.startswith("hive://evidence/"):
+        urn = uri[len("hive://evidence/") :]
+        if not urn:
+            raise EngineError("CTX-QRY-002")
+        payload = backend.evidence_by_urn(urn)
+    else:
+        raise EngineError("CTX-QRY-002")
+    return {
+        "contents": [
+            {
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": json.dumps(payload, ensure_ascii=False),
+            }
+        ]
+    }
 
 
 def _invoke_tool(  # noqa: PLR0911

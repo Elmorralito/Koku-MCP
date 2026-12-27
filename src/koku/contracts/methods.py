@@ -280,6 +280,60 @@ def _memory_get(params: Mapping[str, object]) -> Call:
     )
 
 
+def _federated_recall(params: Mapping[str, object]) -> Call:
+    return Call(
+        (need_str(params, "env_id"), need_str(params, "query")),
+        {
+            "budget": integer(params, "budget", 350),
+            "agent_id": optional_str(params, "agent_id") or "default",
+            "include_global": params.get("include_global", True) is not False,
+            "since": optional_str(params, "since"),
+            "until": optional_str(params, "until"),
+            "kinds": strs(params, "kinds"),
+            "sources": strs(params, "sources"),
+            "explain": params.get("explain") is True,
+        },
+    )
+
+
+def _orch_board(params: Mapping[str, object]) -> Call:
+    return Call(
+        (need_str(params, "env_id"),),
+        {
+            "view": optional_str(params, "view") or "next_steps",
+            "limit": integer(params, "limit", 5),
+            "agent_id": optional_str(params, "agent_id") or "default",
+        },
+    )
+
+
+def _orch_act(params: Mapping[str, object]) -> Call:
+    raw_action = params.get("params")
+    if not isinstance(raw_action, Mapping):
+        raise EngineError("CTX-QRY-002")
+    return Call(
+        (need_str(params, "env_id"),),
+        {
+            "agent_id": optional_str(params, "agent_id") or "default",
+            "params": raw_action,
+        },
+    )
+
+
+def _sync_ingest(params: Mapping[str, object]) -> Call:
+    raw_items = params.get("items")
+    if not isinstance(raw_items, list) or not all(isinstance(i, Mapping) for i in raw_items):
+        raise EngineError("CTX-QRY-002")
+    return Call(
+        (need_str(params, "env_id"),),
+        {
+            "agent_id": optional_str(params, "agent_id") or "default",
+            "provider": need_str(params, "provider"),
+            "items": raw_items,
+        },
+    )
+
+
 def _sources(params: Mapping[str, object]) -> Call:
     return Call(
         (need_str(params, "env_id"), need_str(params, "source")),
@@ -487,7 +541,19 @@ METHODS: tuple[MethodSpec, ...] = (
     # Recall (read-only)
     _m("query.run", "recall", "query", "query", False, _query),
     _m("memory.recall", "recall", "memory", "memory_recall", False, _memory_recall),
+    _m(
+        "memory.federated",
+        "recall",
+        "federated_memory",
+        "federated_recall",
+        False,
+        _federated_recall,
+    ),
     _m("memory.pointers", "recall", "pointers", "memory_pointers", False, _memory_pointers),
+    # Orchestration & Tier-2 sync (consolidated stdio parity with HTTP MCP)
+    _m("orch.board", "orchestration", "board", "orch_board", False, _orch_board),
+    _m("orch.act", "orchestration", "act", "orch_act", False, _orch_act),
+    _m("sync.ingest", "connector_sync", "sync_ingest", "sync_ingest", False, _sync_ingest),
     # Knowledge (node-level reads and writes)
     _m("statement.get", "knowledge", "statement", "get_statement", False, _statement),
     _m("memory.get", "knowledge", "node", "memory_get", False, _memory_get),

@@ -20,7 +20,8 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
@@ -482,21 +483,65 @@ def build_server(client: Client) -> MCPServer:  # noqa: PLR0915 (one closure per
     return server
 
 
+@dataclass(frozen=True, slots=True)
+class ShimArgs:
+    """Parsed CLI flags and environment identity for ``koku-shim``."""
+
+    consolidated: bool = False
+    agent_id: str = "default"
+    agent_token: str = field(default="", repr=False)
+
+
+def parse_shim_args(
+    argv: Sequence[str],
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> ShimArgs:
+    """Parse ``--consolidated``, ``--agent <id>`` and ``KOKU_AGENT_TOKEN``."""
+    env = os.environ if environ is None else environ
+    consolidated = False
+    agent_id = "default"
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg == "--consolidated":
+            consolidated = True
+        elif arg == "--agent" and idx + 1 < len(argv) and not argv[idx + 1].startswith("-"):
+            val = argv[idx + 1].strip()
+            if val:
+                agent_id = val
+            idx += 1
+        elif arg.startswith("--agent="):
+            val = arg.split("=", 1)[1].strip()
+            if val:
+                agent_id = val
+        idx += 1
+    token = str(env.get("KOKU_AGENT_TOKEN") or "").strip()
+    return ShimArgs(consolidated=consolidated, agent_id=agent_id, agent_token=token)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``koku-shim`` console script."""
     args = sys.argv[1:] if argv is None else argv
-    consolidated = "--consolidated" in args
+    parsed = parse_shim_args(args)
     path = socket_path()
     client = SocketClient(path)
     if not client.ping():
         sys.stderr.write(f"koku-shim: no engine on {path}; start it with `koku engine`.\n")
-    if consolidated:
+    if parsed.consolidated:
         from koku.shim.consolidated import (  # noqa: PLC0415
             SocketConsolidatedBackend,
             build_consolidated_server,
         )
 
-        server = build_consolidated_server(SocketConsolidatedBackend(client, _require))
+        server = build_consolidated_server(
+            SocketConsolidatedBackend(
+                client,
+                _require,
+                agent_id=parsed.agent_id,
+                agent_token=parsed.agent_token,
+            )
+        )
     else:
         server = build_server(client)
     server.run(transport="stdio")

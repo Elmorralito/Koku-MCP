@@ -100,7 +100,7 @@ def build_host_entry(
         cmd = shim_command(platform=platform, launcher_path=launcher_path)
         return {
             "command": cmd[0],
-            "args": [*cmd[1:], "--agent", agent_id],
+            "args": [*cmd[1:], "--consolidated", "--agent", agent_id],
             "env": {"KOKU_AGENT_TOKEN": bearer_token},
         }
     safe_url = _require_loopback_url(http_url)

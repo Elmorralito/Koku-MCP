@@ -39,6 +39,14 @@ const SCOPES = {
   user: "you, in every project",
 };
 const HOSTS = ["claude", "cursor", "gemini", "antigravity", "copilot"];
+const HTTP_HOSTS = new Set(["gemini", "antigravity", "copilot"]);
+const HOST_TO_SYNC_NAME = {
+  claude: "claude_code",
+  cursor: "cursor",
+  gemini: "gemini_cli",
+  antigravity: "antigravity",
+  copilot: "copilot",
+};
 
 const OPTIONS = {
   install: {
@@ -48,6 +56,8 @@ const OPTIONS = {
     from: "value",
     domain: "value",
     sensitivity: "value",
+    "http-url": "value",
+    consolidated: "flag",
     editable: "flag",
     force: "flag",
     "no-fts": "flag",
@@ -77,6 +87,9 @@ install and uninstall options:
   --host LIST          claude, cursor, gemini, antigravity, copilot, all or none (default: detected)
   --scope SCOPE        local (default: only you, only this project), project (files to
                        commit) or user (you, in every project)
+  --http-url URL       register gemini, antigravity, and copilot over loopback HTTP MCP via
+                       \`koku sync-hosts\` (implies --consolidated for stdio hosts)
+  --consolidated       use the consolidated 7-tool \`koku-shim --consolidated\` surface
   --dry-run            print every change without making it
 
 install only:
@@ -263,10 +276,21 @@ function install(options) {
   const environment = /env_id: (\S+)/.exec(result.stdout)?.[1];
   if (environment) out.detail(`environment ${environment}`);
 
+  const httpUrl = options["http-url"] ? requireLoopbackHttpUrl(options["http-url"]) : "";
+  const consolidated = Boolean(options.consolidated || httpUrl);
+  const installTarget = { ...target, consolidated };
+  const httpHostsToSync = [];
+
   for (const host of target.hosts) {
-    if (host === "claude") registerClaude(target, shim, out);
-    else if (host === "cursor") registerCursor(target, shim, out);
-    else registerGenericHost(host, target, shim, out);
+    if (host === "claude") registerClaude(installTarget, shim, out);
+    else if (host === "cursor") registerCursor(installTarget, shim, out);
+    else if (httpUrl && HTTP_HOSTS.has(host)) httpHostsToSync.push(HOST_TO_SYNC_NAME[host]);
+    else registerGenericHost(host, installTarget, shim, out);
+  }
+  if (httpHostsToSync.length > 0) {
+    out.run(koku, ["sync-hosts", "--http-url", httpUrl, "--hosts", ...httpHostsToSync], {
+      label: `register ${httpHostsToSync.join(", ")} over loopback HTTP MCP (koku sync-hosts)`,
+    });
   }
   if (options.service) {
     out.run(koku, ["service", "install"], { label: "start the engine at login (koku service install)" });
@@ -309,21 +333,43 @@ function uvToolDir(uv, extra) {
   return result.stdout.trim();
 }
 
-function shimCommand(target, shim) {
+function requireLoopbackHttpUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(String(raw).trim());
+  } catch {
+    throw new StepError(`--http-url must be a valid loopback http:// URL, got: ${raw}`);
+  }
+  const host = (parsed.hostname || "").toLowerCase();
+  const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  if (parsed.protocol !== "http:" || !loopback || parsed.username || parsed.password) {
+    throw new StepError(`--http-url must target loopback http://127.0.0.1|localhost|::1, got: ${raw}`);
+  }
+  return parsed.toString();
+}
+
+function shimCommand(target, shim, host = "") {
+  const extraArgs = target.consolidated
+    ? ["--consolidated", ...(host ? ["--agent", HOST_TO_SYNC_NAME[host] ?? host] : [])]
+    : [];
   // A committed file cannot hold one machine's paths, so project scope finds the shim on PATH.
   if (IS_WIN) {
     return {
       type: "stdio",
       command: target.scope === "project" ? "koku-shim" : shim,
-      args: [],
+      args: extraArgs,
       env: { PYTHONPATH: "", PYTHONHOME: "" },
     };
   }
-  return { type: "stdio", command: LAUNCH[0], args: [...LAUNCH.slice(1), target.scope === "project" ? "koku-shim" : shim] };
+  return {
+    type: "stdio",
+    command: LAUNCH[0],
+    args: [...LAUNCH.slice(1), target.scope === "project" ? "koku-shim" : shim, ...extraArgs],
+  };
 }
 
 function registerClaude(target, shim, out) {
-  const json = JSON.stringify(shimCommand(target, shim));
+  const json = JSON.stringify(shimCommand(target, shim, "claude"));
   const claude = which("claude");
   if (claude === null) {
     out.warn(`Claude Code is not on PATH, so koku was not registered with it. Once it is installed, run:\n  claude mcp add-json ${SERVER} '${json}' --scope ${target.scope}`);
@@ -338,7 +384,7 @@ function registerClaude(target, shim, out) {
 }
 
 function registerCursor(target, shim, out) {
-  const entry = shimCommand(target, shim);
+  const entry = shimCommand(target, shim, "cursor");
   // Cursor documents no working directory for stdio servers, but expands ${workspaceFolder}. The
   // shim falls back to its working directory when that is not a registered project.
   entry.env = { ...(entry.env ?? {}), KOKU_ROOT: "${workspaceFolder}" };
@@ -360,7 +406,7 @@ function genericHostConfig(host, target) {
 }
 
 function registerGenericHost(host, target, shim, out) {
-  const entry = shimCommand(target, shim);
+  const entry = shimCommand(target, shim, host);
   writeScoped(target, genericHostConfig(host, target), (data) => setServer(data, entry), out, `register with ${host}`);
 }
 
