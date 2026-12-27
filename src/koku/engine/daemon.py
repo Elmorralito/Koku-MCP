@@ -15,12 +15,14 @@ import json
 import socket
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from koku.engine.errors import EngineError
-from koku.engine.http_mcp import build_http_mcp_server
 from koku.engine.ipc import EngineServer
 from koku.engine.service import IDLE_SECONDS, Engine
-from koku.shim.http_transport import LoopbackMCPServer
+
+if TYPE_CHECKING:
+    from koku.shim.http_transport import LoopbackMCPServer
 
 
 def _loopback_answers(path: Path) -> bool:
@@ -71,6 +73,8 @@ def run(
     server.start()
     http_server: LoopbackMCPServer | None = None
     if http_port is not None:
+        from koku.engine.http_mcp import build_http_mcp_server  # noqa: PLC0415
+
         http_server = build_http_mcp_server(engine, port=http_port)
         http_server.start()
     try:
