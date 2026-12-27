@@ -67,6 +67,82 @@ def test_keyring_store_maps_no_keyring_error_to_ctx_key_006(
         store.replace("master", "a" * 64)
     assert exc_set.value.code == "CTX-KEY-006"
 
+    # Generic KeyringError still maps to CTX-KEY-001 (e.g., locked keychain).
+    locked_keyring = types.SimpleNamespace(
+        get_password=lambda _svc, _acct: (_ for _ in ()).throw(_KeyringError()),
+        set_password=lambda _svc, _acct, _val: (_ for _ in ()).throw(_KeyringError()),
+    )
+    monkeypatch.setitem(sys.modules, "keyring", locked_keyring)
+    with pytest.raises(EngineError) as exc_locked:
+        store.get_or_create("master")
+    assert exc_locked.value.code == "CTX-KEY-001"
+
+
+def test_recall_skips_bare_slash_command_turns(tmp_path: object) -> None:
+    from pathlib import Path  # noqa: PLC0415
+
+    from koku.memory.recall import Query, recall  # noqa: PLC0415
+    from koku.memory.store import MemoryStore, StoredTurn  # noqa: PLC0415
+    from koku.security.keys import generate_data_key  # noqa: PLC0415
+    from koku.storage.environment import EnvironmentFile  # noqa: PLC0415
+
+    assert isinstance(tmp_path, Path)
+    env = EnvironmentFile.create(tmp_path / "env.duckdb", generate_data_key())
+    try:
+        store = MemoryStore(env)
+        now = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+        store.put_session(
+            "s1",
+            source="cursor",
+            external_id="ext-1",
+            cwd=str(tmp_path),
+            branch="main",
+            title="slash noise",
+            sensitivity="internal",
+            when=now,
+        )
+        store.put_turns(
+            [
+                StoredTurn(
+                    id="t-slash",
+                    session_id="s1",
+                    role="user",
+                    kind="text",
+                    text="/laziness-pr",
+                    redactions={},
+                    raw_hash="h-slash",
+                    locator={},
+                    at=now,
+                    files=(),
+                    tool="",
+                    sensitivity="internal",
+                ),
+                StoredTurn(
+                    id="t-real",
+                    session_id="s1",
+                    role="user",
+                    kind="text",
+                    text="We use laziness-pr workflow to ship verified changes cleanly.",
+                    redactions={},
+                    raw_hash="h-real",
+                    locator={},
+                    at=now,
+                    files=(),
+                    tool="",
+                    sensitivity="internal",
+                ),
+            ],
+            when=now,
+        )
+        pack = recall(store, Query(text="laziness-pr", budget=500), embedder=None)
+        items = pack.get("nodes")
+        assert isinstance(items, list)
+        ids = {str(item["id"]) for item in items if isinstance(item, dict)}
+        assert "t-slash" not in ids
+        assert "t-real" in ids
+    finally:
+        env.close()
+
 
 def test_deck_refuses_to_open_local_engine_when_daemon_running(
     monkeypatch: pytest.MonkeyPatch,
