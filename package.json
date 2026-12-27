@@ -1,6 +1,6 @@
 {
   "name": "koku-mcp",
-  "version": "0.1.0",
+  "version": "0.4.1",
   "description": "Installs koku and registers its MCP server with Claude Code, Cursor, and local agents.",
   "private": true,
   "license": "Apache-2.0",

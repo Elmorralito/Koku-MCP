@@ -1,6 +1,6 @@
 [project]
 name = "koku"
-version = "0.1.0"
+version = "0.4.1"
 description = "Koku: carved in local obsidian, shared across every agent. Local-first encrypted Second Brain and multi-agent project logistics orchestrator over MCP."
 readme = "README.md"
 license = "Apache-2.0"
