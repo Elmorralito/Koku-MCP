@@ -109,6 +109,9 @@ def parse_when(value: str, *, now: datetime | None = None, end: bool = False) ->
     return parsed
 
 
+_SLASH_ONLY = re.compile(r"^/[a-z][a-z0-9_-]*$", re.IGNORECASE)
+
+
 def recall(
     store: MemoryStore, query: Query, embedder: Embedder | None, *, explain: bool = False
 ) -> dict[str, object]:
@@ -143,6 +146,8 @@ def recall(
     for node_id, base in fused.items():
         node = nodes.get(node_id)
         if node is None:
+            continue
+        if node.get("kind") == "turn" and _SLASH_ONLY.match(str(node.get("text", "")).strip()):
             continue
         scored.append((base * _weight(node), node_id))
     scored.sort(key=lambda item: (-item[0], item[1]))

@@ -76,20 +76,28 @@ class KeyringStore:
     def get_or_create(self, account: str) -> str:
         """Return the keychain entry, creating one on the first call."""
         import keyring  # noqa: PLC0415
+        from keyring.errors import KeyringError, NoKeyringError  # noqa: PLC0415
 
-        found = keyring.get_password("koku", account)
-        if found:
-            return validate_data_key(found)
-        fresh = generate_data_key()
-        keyring.set_password("koku", account, fresh)
-        return fresh
+        try:
+            found = keyring.get_password("koku", account)
+            if found:
+                return validate_data_key(found)
+            fresh = generate_data_key()
+            keyring.set_password("koku", account, fresh)
+            return fresh
+        except NoKeyringError:
+            raise EngineError("CTX-KEY-006") from None
+        except KeyringError:
+            raise EngineError("CTX-KEY-001") from None
 
     def replace(self, account: str, key: str) -> None:
-        """Overwrite the keychain entry. A keychain that refuses is ``CTX-KEY-001``."""
+        """Overwrite the keychain entry. Missing backend is ``CTX-KEY-006``."""
         import keyring  # noqa: PLC0415
-        from keyring.errors import KeyringError  # noqa: PLC0415
+        from keyring.errors import KeyringError, NoKeyringError  # noqa: PLC0415
 
         try:
             keyring.set_password("koku", account, validate_data_key(key))
+        except NoKeyringError:
+            raise EngineError("CTX-KEY-006") from None
         except KeyringError:
             raise EngineError("CTX-KEY-001") from None
