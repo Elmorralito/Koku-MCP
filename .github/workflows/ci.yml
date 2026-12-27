@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        id: setup-python
         with:
           python-version-file: .python-version
       - name: Check version parity
@@ -64,11 +65,24 @@ jobs:
       - name: Install Poetry
         if: needs.changes.outputs.run_quality == 'true'
         run: pipx install "poetry>=2.2,<3"
+      - name: Cache Poetry virtualenv
+        id: cache-venv
+        if: needs.changes.outputs.run_quality == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: poetry-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml', 'poetry.toml') }}
       - name: Install dependencies (PyPI)
         if: needs.changes.outputs.run_quality == 'true'
+        env:
+          CACHE_HIT: ${{ steps.cache-venv.outputs.cache-hit }}
         run: |
           poetry env use python
-          poetry install --no-interaction
+          if [[ "$CACHE_HIT" == "true" ]]; then
+            poetry install --only-root --no-interaction
+          else
+            poetry install --no-interaction
+          fi
       - name: Lint & Format
         if: needs.changes.outputs.run_quality == 'true'
         run: |
@@ -92,14 +106,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        id: setup-python
         with:
           python-version: ${{ matrix.python }}
       - name: Install Poetry
         run: pipx install "poetry>=2.2,<3"
+      - name: Cache Poetry virtualenv
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: poetry-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml', 'poetry.toml') }}
       - name: Install dependencies (PyPI)
+        env:
+          CACHE_HIT: ${{ steps.cache-venv.outputs.cache-hit }}
         run: |
           poetry env use python
-          poetry install --no-interaction
+          if [[ "$CACHE_HIT" == "true" ]]; then
+            poetry install --only-root --no-interaction
+          else
+            poetry install --no-interaction
+          fi
       - name: Install DuckDB fts extension
         if: needs.changes.outputs.need_duckdb == 'true'
         run: poetry run python -c "import duckdb; c=duckdb.connect(); c.execute('INSTALL fts'); c.execute('LOAD fts')"

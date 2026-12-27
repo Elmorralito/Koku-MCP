@@ -16,11 +16,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Sequence
 
 FULL_MATRIX: tuple[dict[str, str], ...] = (
     {"os": "ubuntu-latest", "python": "3.12"},
@@ -215,6 +216,8 @@ IGNORED_EXACT: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class ChangePlan:
+    """Resolved CI execution plan for a push, PR, or scheduled run."""
+
     reason: str
     run_quality: bool
     run_version_check: bool
@@ -227,10 +230,12 @@ class ChangePlan:
 
     @property
     def matrix_json(self) -> str:
+        """Return the GitHub Actions matrix JSON for ``unittests-python``."""
         matrix = FULL_MATRIX if self.full_matrix else PR_MATRIX
         return json.dumps({"include": list(matrix)})
 
     def to_outputs(self) -> dict[str, str]:
+        """Serialize plan fields as string outputs for ``$GITHUB_OUTPUT``."""
         return {
             "reason": self.reason,
             "run_quality": _bool(self.run_quality),
@@ -243,6 +248,19 @@ class ChangePlan:
             "run_launcher": _bool(self.run_launcher),
             "matrix_json": self.matrix_json,
         }
+
+
+@dataclass
+class _Accumulator:
+    """Mutable classification state folded over changed paths."""
+
+    run_quality: bool = False
+    run_version_check: bool = False
+    run_launcher: bool = False
+    full_matrix: bool = False
+    full_suite: bool = False
+    selected_tests: set[str] = field(default_factory=set)
+    reasons: list[str] = field(default_factory=list)
 
 
 def _bool(value: bool) -> str:
@@ -259,7 +277,7 @@ def _normalize(path: str) -> str:
 def _is_doc_or_meta(path: str) -> bool:
     if path in IGNORED_EXACT or path.startswith(IGNORED_PREFIXES):
         return True
-    if path == "AGENTS.md" or path == "CLAUDE.md":
+    if path in {"AGENTS.md", "CLAUDE.md"}:
         return False
     lower = path.lower()
     return lower.endswith((".md", ".mdx", ".rst", ".txt"))
@@ -270,6 +288,7 @@ def _is_other_workflow(path: str) -> bool:
 
 
 def full_plan(reason: str) -> ChangePlan:
+    """Return a plan that runs the full matrix, full suite, and all checks."""
     return ChangePlan(
         reason=reason,
         run_quality=True,
@@ -284,10 +303,7 @@ def full_plan(reason: str) -> ChangePlan:
 
 
 def _needs_duckdb(targets: Sequence[str]) -> bool:
-    for target in targets:
-        if target in DUCKDB_TESTS or target in {"tests/v1", "tests/v1/"}:
-            return True
-    return False
+    return any(target in DUCKDB_TESTS or target in {"tests/v1", "tests/v1/"} for target in targets)
 
 
 def _filter_existing(targets: set[str], repo_root: Path | None) -> tuple[str, ...]:
@@ -297,11 +313,96 @@ def _filter_existing(targets: set[str], repo_root: Path | None) -> tuple[str, ..
     return tuple(sorted(existing))
 
 
+def _classify_source_or_test(path: str, state: _Accumulator) -> None:
+    if path in FULL_SUITE_EXACT or path.startswith(FULL_SUITE_PREFIXES):
+        state.run_quality = True
+        state.full_suite = True
+        state.reasons.append(f"core:{path}")
+        return
+
+    if path.startswith("src/koku/"):
+        state.run_quality = True
+        parts = path.split("/")
+        subpkg = parts[2] if len(parts) > 3 else ""
+        if subpkg in MODULE_TESTS:
+            state.selected_tests.update(MODULE_TESTS[subpkg])
+            state.reasons.append(f"module:{subpkg}")
+        else:
+            state.full_suite = True
+            state.reasons.append(f"unmapped-src:{path}")
+        return
+
+    if path.startswith("tests/"):
+        state.run_quality = True
+        if path.startswith("tests/fixtures/"):
+            state.full_suite = True
+            state.reasons.append(f"fixtures:{path}")
+        elif path.startswith("tests/perf/"):
+            # Perf tests are excluded by -m "not perf" in CI; just lint/typecheck.
+            state.reasons.append(f"perf-test:{path}")
+        elif path.endswith(".py") and Path(path).name.startswith("test_"):
+            state.selected_tests.add(path)
+            state.reasons.append(f"test:{path}")
+        else:
+            state.full_suite = True
+            state.reasons.append(f"test-support:{path}")
+        return
+
+    # Any unknown file falls back to full suite so we never miss a real impact.
+    state.run_quality = True
+    state.full_suite = True
+    state.reasons.append(f"unmapped:{path}")
+
+
+def _classify_path(path: str, state: _Accumulator) -> None:
+    if path in VERSION_FILES:
+        state.run_version_check = True
+
+    if path in FULL_MATRIX_EXACT or path.startswith(FULL_MATRIX_PREFIXES):
+        state.run_quality = True
+        state.full_matrix = True
+        state.full_suite = True
+        if path in {".github/workflows/ci.yml", "package.json"}:
+            state.run_launcher = True
+        state.reasons.append(f"high-impact:{path}")
+        return
+
+    if path in {"launcher/koku-mcp.mjs", "package.json"} or path.startswith("launcher/"):
+        state.run_launcher = True
+        if path == "package.json":
+            state.run_version_check = True
+            state.selected_tests.update({"tests/test_release_version.py", "tests/test_engine.py"})
+        else:
+            state.selected_tests.add("tests/test_multi_host_sources_and_launcher.py")
+        state.reasons.append(f"launcher:{path}")
+        return
+
+    if path in {"AGENTS.md", "CLAUDE.md"} or path.startswith((".claude/", ".cursor/")):
+        state.selected_tests.add("tests/test_agent_hooks.py")
+        if path.endswith(".py"):
+            state.run_quality = True
+        state.reasons.append(f"agent-hooks:{path}")
+        return
+
+    if path.startswith(".github/scripts/"):
+        state.run_quality = True
+        targets = SCRIPT_TESTS.get(path, tuple(sorted(set().union(*SCRIPT_TESTS.values()))))
+        state.selected_tests.update(targets)
+        state.reasons.append(f"ci-script:{path}")
+        return
+
+    if _is_doc_or_meta(path) or _is_other_workflow(path):
+        return
+
+    _classify_source_or_test(path, state)
+
+
 def classify_changes(
     files: Sequence[str],
     event: str = "pull_request",
     repo_root: Path | None = None,
 ) -> ChangePlan:
+    """Classify changed repository paths into a targeted ``ChangePlan``."""
     if event in FULL_EVENTS:
         return full_plan(f"event={event}")
 
@@ -309,142 +410,49 @@ def classify_changes(
     if not normalized:
         return full_plan("no changed files detected; falling back to full CI")
 
-    run_quality = False
-    run_version_check = False
-    run_launcher = False
-    full_matrix = False
-    full_suite = False
-    selected_tests: set[str] = set()
-    reasons: list[str] = []
-
+    state = _Accumulator()
     for path in normalized:
-        if path in VERSION_FILES:
-            run_version_check = True
+        _classify_path(path, state)
 
-        if path in FULL_MATRIX_EXACT or path.startswith(FULL_MATRIX_PREFIXES):
-            run_quality = True
-            full_matrix = True
-            full_suite = True
-            if path in {".github/workflows/ci.yml", "package.json"}:
-                run_launcher = True
-            reasons.append(f"high-impact:{path}")
-            continue
-
-        if path in {"launcher/koku-mcp.mjs", "package.json"} or path.startswith("launcher/"):
-            run_launcher = True
-            if path == "package.json":
-                run_version_check = True
-                selected_tests.update({"tests/test_release_version.py", "tests/test_engine.py"})
-            else:
-                selected_tests.add("tests/test_multi_host_sources_and_launcher.py")
-            reasons.append(f"launcher:{path}")
-            continue
-
-        if path in {"AGENTS.md", "CLAUDE.md"} or path.startswith((".claude/", ".cursor/")):
-            selected_tests.add("tests/test_agent_hooks.py")
-            if path.endswith(".py"):
-                run_quality = True
-            reasons.append(f"agent-hooks:{path}")
-            continue
-
-        if path in SCRIPT_TESTS:
-            run_quality = True
-            selected_tests.update(SCRIPT_TESTS[path])
-            reasons.append(f"ci-script:{path}")
-            continue
-
-        if path.startswith(".github/scripts/"):
-            run_quality = True
-            selected_tests.update(
-                {
-                    "tests/test_auto_tag.py",
-                    "tests/test_branch_sync_check.py",
-                    "tests/test_detect_changes.py",
-                    "tests/test_release_version.py",
-                }
-            )
-            reasons.append(f"ci-script:{path}")
-            continue
-
-        if _is_doc_or_meta(path) or _is_other_workflow(path):
-            continue
-
-        if path in FULL_SUITE_EXACT or path.startswith(FULL_SUITE_PREFIXES):
-            run_quality = True
-            full_suite = True
-            reasons.append(f"core:{path}")
-            continue
-
-        if path.startswith("src/koku/"):
-            run_quality = True
-            parts = path.split("/")
-            subpkg = parts[2] if len(parts) > 3 else ""
-            if subpkg in MODULE_TESTS:
-                selected_tests.update(MODULE_TESTS[subpkg])
-                reasons.append(f"module:{subpkg}")
-            else:
-                full_suite = True
-                reasons.append(f"unmapped-src:{path}")
-            continue
-
-        if path.startswith("tests/"):
-            run_quality = True
-            if path.startswith("tests/fixtures/"):
-                full_suite = True
-                reasons.append(f"fixtures:{path}")
-            elif path.startswith("tests/perf/"):
-                # Perf tests are excluded by -m "not perf" in CI; just lint/typecheck.
-                reasons.append(f"perf-test:{path}")
-            elif path.endswith(".py") and Path(path).name.startswith("test_"):
-                selected_tests.add(path)
-                reasons.append(f"test:{path}")
-            else:
-                full_suite = True
-                reasons.append(f"test-support:{path}")
-            continue
-
-        # Any unknown file falls back to full suite so we never miss a real impact.
-        run_quality = True
-        full_suite = True
-        reasons.append(f"unmapped:{path}")
-
-    if full_suite:
+    reason = ", ".join(sorted(set(state.reasons)))[:200]
+    if state.full_suite:
         return ChangePlan(
-            reason=", ".join(sorted(set(reasons)))[:200] or "full-suite",
+            reason=reason or "full-suite",
             run_quality=True,
-            run_version_check=run_version_check,
+            run_version_check=state.run_version_check,
             run_python_tests=True,
-            full_matrix=full_matrix,
+            full_matrix=state.full_matrix,
             full_suite=True,
             pytest_targets=(),
             need_duckdb=True,
-            run_launcher=run_launcher,
+            run_launcher=state.run_launcher,
         )
 
-    existing_targets = _filter_existing(selected_tests, repo_root)
+    existing_targets = _filter_existing(state.selected_tests, repo_root)
     run_python_tests = bool(existing_targets)
-
-    if not any((run_quality, run_version_check, run_python_tests, run_launcher)):
+    if not any((state.run_quality, state.run_version_check, run_python_tests, state.run_launcher)):
         reason = "docs/meta/other-workflow only — no CI workloads needed"
-    else:
-        reason = ", ".join(sorted(set(reasons)))[:200]
 
     return ChangePlan(
         reason=reason,
-        run_quality=run_quality,
-        run_version_check=run_version_check,
+        run_quality=state.run_quality,
+        run_version_check=state.run_version_check,
         run_python_tests=run_python_tests,
         full_matrix=False,
         full_suite=False,
         pytest_targets=existing_targets,
         need_duckdb=_needs_duckdb(existing_targets),
-        run_launcher=run_launcher,
+        run_launcher=state.run_launcher,
     )
 
 
 def git_changed_files(base: str, head: str, repo_root: Path) -> list[str]:
-    result = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...{head}"],
+    """Return paths changed between ``base`` and ``head`` via ``git diff``."""
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError("git executable not found on PATH")
+    result = subprocess.run(  # noqa: S603
+        [git, "diff", "--name-only", f"{base}...{head}"],
         cwd=repo_root,
         check=True,
         capture_output=True,
@@ -485,6 +493,7 @@ def _write_summary(plan: ChangePlan, file_count: int, summary_path: str | None) 
 
 
 def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> int:
+    """CLI entry point for classifying changed paths and writing CI outputs."""
     parser = argparse.ArgumentParser(description="Classify changed files for CI.")
     parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_NAME", "pull_request"))
     parser.add_argument("--base", default=None, help="Git base ref or SHA for diff.")
