@@ -20,6 +20,7 @@ this `docs/` directory.*
 | 10 | `v2/10-graph-explorer.md` | Part A: the knowledge graph explorer, its read models, level of detail, explain recall, link/unlink, scale measurements and review |
 | 11 | `v2/11-v1-readiness-review.md` | Pre-M0 release readiness review (historical snapshot; superseded in part by M0–M4) |
 | 12 | `v2/12-intelligent-workspace-architecture.md` | Implemented M1–M4 architecture: 3-tier vault federation, policy-enveloped plugin membrane, multi-agent AuthZ, 3-tier connectors, consolidated 7-tool MCP contract, and Flight Deck UI |
+| 13 | `v2/13-p1-verification-report.md` | P1 verification report for `#12` (security/UI/hook suite), `#13` (cold-start baselines), and `#14` (synthetic paraphrased T0 precision benchmark) |
 
 ## v2 decision records (`v2/decisions/`)
 

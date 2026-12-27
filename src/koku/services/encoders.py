@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
-from koku.engine import brain
 from koku.vector.embed import Embedder, HashingEmbedder
 from koku.vector.onnx import FastEmbedOnnxEmbedder, FlashRankReranker
 
@@ -44,6 +43,8 @@ class Encoders:
         """The encoder for the environment at ``root``: injected, configured, or ``auto``."""
         if self._embedder is not None:
             return self._embedder
+        from koku.engine import brain  # noqa: PLC0415
+
         name = brain.memory_settings(root).encoder if root is not None else "auto"
         with self._lock:
             held = self._held.get(name)
