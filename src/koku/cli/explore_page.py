@@ -79,7 +79,7 @@ EXPLORE_HTML = """<!doctype html>
   <main>
 __AGENT_DEMO__
     <div class="canvas-wrap">
-      <canvas id="graph" tabindex="0" aria-label="Loading the knowledge graph."></canvas>
+      <canvas id="graph" role="img" tabindex="0" aria-label="Loading the knowledge graph."></canvas>
       <div id="tip" class="tip" hidden></div>
       <p id="mode" class="mode" hidden></p>
       <p id="about" class="about">Loading what this view shows.</p>

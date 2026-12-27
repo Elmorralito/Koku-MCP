@@ -616,12 +616,14 @@ def overview(
     if me:
         view.add(me_node())
     since, until = _window(filters)
+    label_sql = " AND list_contains(?, sensitivity)" if filters.labels else ""
+    label_params: list[object] = [list(filters.labels)] if filters.labels else []
     sources = _rows(
         store,
-        "SELECT source, count(*), sum(turn_count) FROM mem_sessions "
-        "WHERE (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at < ?) "
-        "GROUP BY source ORDER BY source",
-        [since, since, until, until],
+        "SELECT source, count(*), sum(turn_count) FROM mem_sessions "  # noqa: S608
+        "WHERE (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at < ?)"
+        f"{label_sql} GROUP BY source ORDER BY source",
+        [since, since, until, until, *label_params],
     )
     for source, sessions, turns in sources:
         if filters.sources and str(source) not in filters.sources:
@@ -648,13 +650,15 @@ def overview(
             cluster(f"CL:kind:{kind}", f"{kind.replace('_', ' ')} · {int(n)}", int(n), "kind", kind)
         )
     # pointers per source app: how sessions of each app became pointers
+    edge_label_sql = " AND list_contains(?, s.sensitivity)" if filters.labels else ""
     for source, kind, n in _rows(
         store,
         "SELECT s.source, p.kind, count(DISTINCT p.id) FROM mem_pointers p, "  # noqa: S608
         "unnest(json_extract_string(" + _EVIDENCE + ", '$[*].session')) AS u(session_id) "
         f"JOIN mem_sessions s ON s.id = u.session_id{where} "
-        "GROUP BY s.source, p.kind",
-        params,
+        "AND (? IS NULL OR p.valid_from >= ?) AND (? IS NULL OR p.valid_from < ?)"
+        f"{edge_label_sql} GROUP BY s.source, p.kind",
+        [*params, since, since, until, until, *label_params],
     ):
         view.link(f"CL:source:{source}", f"CL:kind:{kind}", "evidence", count=int(n))
     statuses = sorted({s for st in filters.statuses for s in _STATEMENT_STATUS.get(st, ())})
