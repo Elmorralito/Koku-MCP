@@ -12,7 +12,7 @@ from koku.engine import brain
 from koku.memory.store import TurnRow
 from koku.pointers.rules import drafts_for
 from koku.sources.antigravity import AntigravityAdapter
-from koku.sources.base import SOURCES, ScanStats
+from koku.sources.base import SOURCES, ScanStats, clean_user_text
 from koku.sources.copilot_cli import CopilotCliAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
 
@@ -335,3 +335,11 @@ def test_gemini_and_antigravity_newest_cap(tmp_path: Path) -> None:
     os.utime(a_old, (1_700_000_000, 1_700_000_000))
     os.utime(a_new, (1_700_001_000, 1_700_001_000))
     assert AntigravityAdapter(a_base, newest=1).files() == [a_new]
+
+
+def test_clean_user_text_preserves_uppercase_antigravity_user_request() -> None:
+    raw = (
+        "<USER_REQUEST>\nSwitch billing ledger to PostgreSQL 16\n</USER_REQUEST>\n"
+        "<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-27\n</ADDITIONAL_METADATA>"
+    )
+    assert clean_user_text(raw) == "Switch billing ledger to PostgreSQL 16"

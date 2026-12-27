@@ -17,6 +17,7 @@ from koku.eval.live import (
     PRIVATE,
     _encoder,
     _hold_out,
+    _reranker,
     _with_ci,
     make_questions,
     mcnemar_exact,
@@ -30,7 +31,7 @@ from koku.memory.link import link
 from koku.memory.store import MemoryStore
 from koku.pointers.generator import run
 from koku.redact import Redactor
-from koku.vector.onnx import FastEmbedOnnxEmbedder
+from koku.vector.onnx import FastEmbedOnnxEmbedder, FlashRankReranker
 from tests.support import Corpus, claude_line, write_session
 
 
@@ -350,12 +351,17 @@ def test_eval_cli_accepts_onnx_encoder_and_fails_cleanly_when_missing(
     loaded = _encoder("onnx")
     assert isinstance(loaded, FastEmbedOnnxEmbedder)
 
+    monkeypatch.setattr(FlashRankReranker, "is_available", staticmethod(lambda: False))
+    with pytest.raises(RuntimeError, match="flashrank"):
+        _reranker()
+
 
 def test_live_eval_progress_output_and_quiet_flag(tmp_path: Path, corpus: Corpus) -> None:
     parser = argparse.ArgumentParser()
     add_eval_arguments(parser)
     assert parser.parse_args(["--live"]).quiet is False
     assert parser.parse_args(["--live", "--quiet"]).quiet is True
+    assert parser.parse_args(["--live", "--rerank"]).rerank is True
 
     buf = io.StringIO()
     run_live(

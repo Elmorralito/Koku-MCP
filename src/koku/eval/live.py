@@ -62,6 +62,7 @@ from koku.engine.errors import EngineError
 from koku.memory.consolidate import consolidate
 from koku.memory.ingest import ingest
 from koku.memory.link import link
+from koku.memory.recall import Reranker
 from koku.memory.store import MemoryStore, now_utc
 from koku.memory.text import clip, content_words, sentences
 from koku.pointers.generator import SYSTEM_PROMPT, Budget, template_texts
@@ -150,6 +151,7 @@ def run_live(  # noqa: PLR0912, PLR0915
     antigravity_base: Path | None = None,
     home: Path | None = None,
     progress: TextIO | None = None,
+    rerank: bool = False,
 ) -> tuple[LiveReport, Path]:
     """Run the live eval and write its private outputs. Returns the report and the output dir."""
     home = home or Path.home()
@@ -223,6 +225,10 @@ def run_live(  # noqa: PLR0912, PLR0915
                 qs = make_questions(store, questions, held=held, rng=rng)
             report.questions = dict(Counter(q.type for q in qs))
             hits: dict[str, list[int | None]] = {}
+            reranker: Reranker | None = None
+            if rerank:
+                ui.note("loading FlashRank reranker...")
+                reranker = _reranker()
             for name in encoders:
                 ui.note(f"loading encoder {name}...")
                 embedder = _encoder(name)
@@ -236,7 +242,14 @@ def run_live(  # noqa: PLR0912, PLR0915
                 on_score, close_score = ui.bar(f"score {name}", "q")
                 try:
                     metrics, ranks = score(
-                        env, qs, embedder, ks, budget=budget, seed=seed, on_progress=on_score
+                        env,
+                        qs,
+                        embedder,
+                        ks,
+                        budget=budget,
+                        seed=seed,
+                        on_progress=on_score,
+                        reranker=reranker,
                     )
                 finally:
                     close_score()
@@ -245,7 +258,14 @@ def run_live(  # noqa: PLR0912, PLR0915
             on_fts, close_fts = ui.bar("score fts-only", "q")
             try:
                 metrics, ranks = score(
-                    env, qs, None, ks, budget=budget, seed=seed, on_progress=on_fts
+                    env,
+                    qs,
+                    None,
+                    ks,
+                    budget=budget,
+                    seed=seed,
+                    on_progress=on_fts,
+                    reranker=reranker,
                 )
             finally:
                 close_fts()
@@ -324,6 +344,14 @@ def _noop_progress(_done: int, _total: int) -> None:
 
 def _since(t0: float) -> float:
     return round(time.perf_counter() - t0, 2)
+
+
+def _reranker() -> Reranker:
+    from koku.vector.onnx import FlashRankReranker  # noqa: PLC0415
+
+    if not FlashRankReranker.is_available():
+        raise RuntimeError("flashrank is not installed; run `pip install flashrank`")
+    return FlashRankReranker()
 
 
 def _encoder(name: str) -> Embedder:
@@ -742,6 +770,7 @@ def score(  # noqa: PLR0915
     budget: int = DEFAULT_BUDGET,
     seed: int = 7,
     on_progress: Callable[[int, int], None] | None = None,
+    reranker: Reranker | None = None,
 ) -> tuple[dict[str, object], list[int | None]]:
     """Metrics for one encoder (``None`` = keyword only), and the strict rank per question."""
     store = MemoryStore(env)
@@ -758,7 +787,9 @@ def score(  # noqa: PLR0915
     for idx, q in enumerate(qs, start=1):
         t0 = time.perf_counter()
         try:
-            body = brain.recall_memory(env, embedder, query=q.text, budget=budget)
+            body = brain.recall_memory(
+                env, embedder, query=q.text, budget=budget, reranker=reranker
+            )
         except EngineError:
             body = {"nodes": [], "sufficiency": {"verdict": "INSUFFICIENT"}}
         json.dumps(body, default=str)  # what the IPC handler pays to answer
