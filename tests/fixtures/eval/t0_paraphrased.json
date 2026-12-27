@@ -1,0 +1,137 @@
+{
+  "description": "Synthetic paraphrased T0 pointer precision/recall benchmark (spike Q1 baseline, issue #14). Clearly synthetic: contains zero user transcripts or secrets.",
+  "version": "t0-eval-v1",
+  "cases": [
+    {
+      "id": "dec-01",
+      "expected_kind": "decision",
+      "paraphrased_query": "Which database engine was chosen for local vault storage?",
+      "turns": [
+        {"role": "user", "text": "Let's go with DuckDB for the encrypted local vault files because it runs embedded."}
+      ]
+    },
+    {
+      "id": "dec-02",
+      "expected_kind": "decision",
+      "paraphrased_query": "What packaging manager replaced the old setup?",
+      "turns": [
+        {"role": "user", "text": "We decided to switch to Poetry instead of pipenv for reproducible lockfiles."}
+      ]
+    },
+    {
+      "id": "dec-03-es",
+      "expected_kind": "decision",
+      "paraphrased_query": "Which authentication mechanism was picked for local endpoints?",
+      "turns": [
+        {"role": "user", "text": "Vamos con tokens SHA-256 en lugar de claves en texto plano."}
+      ]
+    },
+    {
+      "id": "who-01",
+      "expected_kind": "who_decided",
+      "paraphrased_query": "Did the developer approve adding the retry backoff?",
+      "turns": [
+        {"role": "assistant", "text": "Should I add exponential backoff to the IPC client retry loop?"},
+        {"role": "user", "text": "Yes, go ahead."}
+      ]
+    },
+    {
+      "id": "pref-01",
+      "expected_kind": "preference",
+      "paraphrased_query": "How should pull requests be formatted for type safety?",
+      "turns": [
+        {"role": "user", "text": "Always run mypy strict before opening a PR."}
+      ]
+    },
+    {
+      "id": "pref-02",
+      "expected_kind": "preference",
+      "paraphrased_query": "What dependency policy applies to model SDKs?",
+      "turns": [
+        {"role": "user", "text": "Never add OpenAI or Anthropic SDK imports to core koku-mcp."}
+      ]
+    },
+    {
+      "id": "pref-03-es",
+      "expected_kind": "preference",
+      "paraphrased_query": "Where should secrets stay?",
+      "turns": [
+        {"role": "user", "text": "Nunca guardes credenciales dentro del repositorio."}
+      ]
+    },
+    {
+      "id": "corr-01",
+      "expected_kind": "correction",
+      "paraphrased_query": "Was the initial port configuration accurate?",
+      "turns": [
+        {"role": "assistant", "text": "I bound the loopback server to 0.0.0.0:41900."},
+        {"role": "user", "text": "No, that's wrong. Bind strictly to 127.0.0.1."}
+      ]
+    },
+    {
+      "id": "corr-02",
+      "expected_kind": "correction",
+      "paraphrased_query": "What mistake happened during test setup?",
+      "turns": [
+        {"role": "assistant", "text": "The unit tests are ready."},
+        {"role": "user", "text": "Actually, you forgot to close the DuckDB handle in teardown."}
+      ]
+    },
+    {
+      "id": "open-01",
+      "expected_kind": "open_thread",
+      "paraphrased_query": "What follow-up item remains for vector scaling?",
+      "turns": [
+        {"role": "user", "text": "TODO: benchmark DuckDB vss extension beyond 100k turns."}
+      ]
+    },
+    {
+      "id": "open-02",
+      "expected_kind": "open_thread",
+      "paraphrased_query": "What deferred task needs revisiting later?",
+      "turns": [
+        {"role": "user", "text": "Still need to verify Cursor elicitation behavior inside the editor."}
+      ]
+    },
+    {
+      "id": "neg-01",
+      "expected_kind": null,
+      "paraphrased_query": "Casual greeting should not create a pointer.",
+      "turns": [
+        {"role": "user", "text": "Thanks for the summary, everything looks clear now."}
+      ]
+    },
+    {
+      "id": "neg-02",
+      "expected_kind": null,
+      "paraphrased_query": "Informational question should not trigger a decision.",
+      "turns": [
+        {"role": "user", "text": "Where is the schema migration function defined in src/koku/storage/?"}
+      ]
+    },
+    {
+      "id": "neg-03",
+      "expected_kind": null,
+      "paraphrased_query": "Assistant-only prose must never generate a pointer.",
+      "turns": [
+        {"role": "assistant", "text": "Always remember to use pytest and let's go with DuckDB for storage."}
+      ]
+    },
+    {
+      "id": "neg-04",
+      "expected_kind": null,
+      "paraphrased_query": "Status description without instruction or decision.",
+      "turns": [
+        {"role": "user", "text": "The CI matrix runs on Ubuntu, macOS, and Windows across Python 3.12 to 3.14."}
+      ]
+    },
+    {
+      "id": "neg-05",
+      "expected_kind": null,
+      "paraphrased_query": "Simple request for explanation.",
+      "turns": [
+        {"role": "user", "text": "Can you explain how ProviderMembrane enforces locality and sensitivity?"}
+      ]
+    }
+  ]
+}
