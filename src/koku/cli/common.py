@@ -32,9 +32,10 @@ PHRASES = {
     "CTX-STO-072": "a data file could not be copied (is the disk full?); nothing changed",
     "CTX-SEC-061": "models run through your Claude Code or Cursor CLI and the text leaves this "
     "machine; add --remote (only public and internal content is sent)",
-    "CTX-MIN-040": "the claude, cursor-agent or gemini CLI is not installed or not signed in "
-    "(cursor-agent also needs CURSOR_API_KEY)",
-    "CTX-SEC-062": "models run only through the claude, cursor-agent or gemini CLI (ADR-073)",
+    "CTX-MIN-040": "the claude, cursor-agent, copilot or gemini CLI is not installed or not "
+    "signed in (cursor-agent also needs CURSOR_API_KEY)",
+    "CTX-SEC-062": "models run only through the claude, cursor-agent, copilot or gemini CLI "
+    "(ADR-073)",
     "CTX-AUTHZ-TTY": "this action requires an interactive terminal or local UI approval",
     "CTX-AUTHZ-PRESENCE": "OS user-presence verification failed or is unavailable "
     "(KOKU_REQUIRE_USER_PRESENCE is enabled)",

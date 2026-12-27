@@ -9,7 +9,7 @@
 
 > **Carved in local obsidian. Shared across every agent.**
 
-Koku is a standalone, encrypted, local-first **Second Brain** and **Multi-Agent Project Logistics Orchestrator** exposed over MCP. It serves distilled knowledge, context cards, and project orchestration state across Claude Code, Cursor, Gemini CLI, and Antigravity—cutting token overhead while keeping your data local and encrypted.
+Koku is a standalone, encrypted, local-first **Second Brain** and **Multi-Agent Project Logistics Orchestrator** exposed over MCP. It serves distilled knowledge, context cards, and project orchestration state across Claude Code, Cursor, Gemini CLI, Antigravity, and GitHub Copilot—cutting token overhead while keeping your data local and encrypted.
 
 ## Status
 
