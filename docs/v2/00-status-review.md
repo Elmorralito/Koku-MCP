@@ -210,11 +210,15 @@ the main loss, and on this set the vectors now add little over keywords. Reworde
 4. **Encoder and eval quality (ADR-058/062).** Questions reuse the gold turn's words; a paraphrased,
    human-reviewed held-out set is needed before choosing BGE-M3 vs hashing for good, and to
    measure pointer precision (not measured at all).
-5. **Preferences as personal data (ADR-057).** They live in the project environment labelled
-   `personal`, not in the sealed Me node. Confirm, or move them to Me (which ADR-048 keeps
-   hand-written).
+5. **Preferences as personal data (ADR-057).** *Decided (owner, 2026-12-26, #15):* Keep extracted
+   preferences in the project environment labelled `personal` (not moved into the sealed Me node,
+   preserving ADR-048's hand-written rule).
 6. **Engine lock during first ingest.** A first ingest of a large history (~30 s here) holds the
    engine lock; interactive requests wait. Accept, or batch ingest with yields like ADR-022?
 7. **Retention.** Claude Code deletes transcripts after `cleanupPeriodDays` (default 30); koku
    keeps redacted copies indefinitely until decay/forget. Should memory have a hard `max_age`?
-8. **The v1 G1–G4 gaps** (§2) are unchanged by v2; decide whether v2 replaces those gates.
+8. **The v1 G1–G4 gaps** (§2). *Decided (owner, 2026-12-26, #15):* Legacy v1 G1–G4 gates are
+   replaced by the v2/post-M4 issue criteria (`#12`–`#14`).
+
+**Spike Q6 (target audience, decided 2026-12-26, #15):** `v1.0.0` targets a personal tool / team
+pilot installed via GitHub Releases and `npx` (PyPI publishing deferred past `v1.0.0`).

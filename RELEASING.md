@@ -1,5 +1,9 @@
 # Releasing koku
 
+> **Current flow (M0 / PR #21):** Releases run directly on `main` via `.github/workflows/release.yml`
+> and `.github/scripts/auto_tag.py` (tag-only, SHA-256-safe; `v0.1.0`–`v0.2.2` tagged). The
+> `dev`-branch instructions below are kept for history (`ADR-070`, superseded in part).
+
 Branches, versions, dev pre-releases, promotion and releases. The decision record is
 `docs/v2/decisions/ADR-070-dev-branch-and-release-tags.md`. Publishing to PyPI is not
 part of this process yet.
@@ -169,6 +173,8 @@ The workflows can't apply these settings themselves.
 
 ## Not yet
 
-- Publishing to PyPI (PyPI and npm), and the "working v1" gate for company-wide
-  installs. It needs a deploy credential (the CI tokens are read-only), the target repositories
-  and an ADR.
+- **Publishing to PyPI (PyPI and npm):** *Decided (owner, 2026-12-26, #15):* Deferred past `v1.0.0`.
+  `v1.0.0` targets a personal tool / team pilot distributed via GitHub Releases and `npx`. PyPI
+  publishing will require GitHub Trusted Publishing (OIDC), target repositories, and an ADR.
+- **Package classifier:** Update `Development Status :: 2 - Pre-Alpha` in `pyproject.toml` when
+  cutting the `v1.0.0` release.

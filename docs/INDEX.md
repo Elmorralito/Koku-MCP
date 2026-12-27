@@ -64,8 +64,10 @@ All `Proposed — assumed in owner's absence` (2026-11-12).
 
 ## Post-M4 open items
 
-Tracked as prioritized GitHub issues (`#12`–`#20`; `#11` / `v0.1.0` and `#16` / `R2-04` closed):
+Tracked as prioritized GitHub issues (`#12`–`#20`; `#11` / `v0.1.0`, `#15` decisions, and `#16` / `R2-04` closed):
 
-- **P1 — Verification, perf & eval:** Security sign-off / P1 QA / Cursor checks (`#12`), cold-start `< 1500 ms` & `KOKU_PERF=1` baselines (`#13`), human-paraphrased eval set & T0 precision (`#14`), and Q5/Q6/Q8/PyPI decisions (`#15`).
+- **P1 — Verification, perf & eval:** Security sign-off / P1 QA / Cursor checks (`#12`), cold-start `< 1500 ms` & `KOKU_PERF=1` baselines (`#13`), and human-paraphrased eval set & T0 precision (`#14`).
 - **P2 — Hardening & UX:** Presidio/gitleaks evaluation `R2-01` (`#17`) and graph explorer / teaching-loop limits (`#18`).
 - **P3 — Deferred:** DuckDB `vss`/HNSW evaluation (`#19`) and re-enabling GitHub Copilot when ready (`#20`).
+
+*Resolved platform decisions (`#15`, 2026-12-26):* Spike Q6 = personal tool / team pilot via GitHub Releases + `npx`; Q5 = preferences stay in project environment labelled `personal`; Q8 = v1 G1–G4 replaced by `#12`–`#14`; PyPI publishing deferred past `v1.0.0`.
