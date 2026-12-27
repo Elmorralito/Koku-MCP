@@ -64,9 +64,8 @@ All `Proposed — assumed in owner's absence` (2026-11-12).
 
 ## Post-M4 open items
 
-Tracked as prioritized GitHub issues (`#11`–`#20`):
+Tracked as prioritized GitHub issues (`#12`–`#20`; `#11` / `v0.1.0` and `#16` / `R2-04` closed):
 
-- **P0 — Release / CI:** Fix SHA-256 `python-semantic-release` failure in `.github/workflows/release.yml` and publish first tag `v0.1.0` (`#11`).
 - **P1 — Verification, perf & eval:** Security sign-off / P1 QA / Cursor checks (`#12`), cold-start `< 1500 ms` & `KOKU_PERF=1` baselines (`#13`), human-paraphrased eval set & T0 precision (`#14`), and Q5/Q6/Q8/PyPI decisions (`#15`).
-- **P2 — Hardening & UX:** OS user-presence gate `R2-04` (`#16`), Presidio/gitleaks evaluation `R2-01` (`#17`), and graph explorer / teaching-loop limits (`#18`).
+- **P2 — Hardening & UX:** Presidio/gitleaks evaluation `R2-01` (`#17`) and graph explorer / teaching-loop limits (`#18`).
 - **P3 — Deferred:** DuckDB `vss`/HNSW evaluation (`#19`) and re-enabling GitHub Copilot when ready (`#20`).
