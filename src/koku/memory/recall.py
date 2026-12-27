@@ -150,7 +150,7 @@ def _apply_rerank(
     floor = tail[0][0] if tail else 0.0
     reranked: list[tuple[float, str]] = []
     for base, node_id in head:
-        ce = ce_scores.get(node_id, 0.0)
+        ce = min(1.0, max(0.0, float(ce_scores.get(node_id, 0.0))))
         norm_rrf = base / top_rrf
         # Keep reranked scores strictly above tail's floor while preserving relative drop-off.
         blended = floor + (0.65 * ce + 0.35 * norm_rrf) * max(top_rrf, 1e-6)

@@ -17,7 +17,7 @@ recall, the false-sufficient rate on unanswerable questions, latency, pointer-ru
 koku eval --live [--root DIR | --all-projects] [--sessions 40] [--questions 60]
                    [--holdout 0.15] [--budget 1200] [--encoder hash] [--encoder onnx] [--encoder bge-m3]
                    [--k 1 --k 5 --k 10] [--seed 7] [--out DIR]
-                   [--freeze] [--questions-file FILE] [--labels FILE]
+                   [--freeze] [--questions-file FILE] [--labels FILE] [--rerank] [--quiet]
 ```
 
 1. A throwaway encrypted environment file in a private temporary directory, random in-memory

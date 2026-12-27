@@ -77,11 +77,17 @@ class FastEmbedOnnxEmbedder:
         mod = _import_optional("fastembed")
         cls = getattr(mod, "TextEmbedding")  # noqa: B009
         threads = self.threads if self.threads is not None else os.cpu_count()
-        self._model = cls(
-            model_name=self.model_name,
-            local_files_only=self.local_files_only,
-            threads=threads,
-        )
+        try:
+            self._model = cls(
+                model_name=self.model_name,
+                local_files_only=self.local_files_only,
+                threads=threads,
+            )
+        except TypeError:
+            self._model = cls(
+                model_name=self.model_name,
+                local_files_only=self.local_files_only,
+            )
         return self._model
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
