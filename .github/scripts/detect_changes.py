@@ -31,9 +31,7 @@ FULL_MATRIX: tuple[dict[str, str], ...] = (
     {"os": "macos-latest", "python": "3.14"},
 )
 
-PR_MATRIX: tuple[dict[str, str], ...] = (
-    {"os": "ubuntu-latest", "python": "3.14"},
-)
+PR_MATRIX: tuple[dict[str, str], ...] = ({"os": "ubuntu-latest", "python": "3.14"},)
 
 FULL_EVENTS: frozenset[str] = frozenset({"push", "schedule", "workflow_dispatch"})
 
@@ -103,9 +101,7 @@ MODULE_TESTS: dict[str, tuple[str, ...]] = {
         "tests/test_m3_orchestration_and_connectors.py",
         "tests/test_refine_hardening.py",
     ),
-    "eval": (
-        "tests/test_eval.py",
-    ),
+    "eval": ("tests/test_eval.py",),
     "graph": (
         "tests/test_graph.py",
         "tests/v1/test_engine.py",
@@ -153,9 +149,7 @@ MODULE_TESTS: dict[str, tuple[str, ...]] = {
         "tests/test_m2_plugins_and_transport.py",
         "tests/test_m3_orchestration_and_connectors.py",
     ),
-    "retrieval": (
-        "tests/v1/test_engine.py",
-    ),
+    "retrieval": ("tests/v1/test_engine.py",),
     "ui_dist": (
         "tests/test_engine_surface.py",
         "tests/v1/test_surface.py",
@@ -472,8 +466,10 @@ def _write_github_output(outputs: dict[str, str], output_path: str | None) -> No
 def _write_summary(plan: ChangePlan, file_count: int, summary_path: str | None) -> None:
     if not summary_path:
         return
-    targets = "full suite (--cov)" if plan.full_suite else (
-        " ".join(plan.pytest_targets) if plan.pytest_targets else "none"
+    targets = (
+        "full suite (--cov)"
+        if plan.full_suite
+        else (" ".join(plan.pytest_targets) if plan.pytest_targets else "none")
     )
     lines = [
         "### CI Change Detection",
