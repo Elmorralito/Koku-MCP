@@ -49,6 +49,11 @@ def _extra_sessions(corpus: Corpus, count: int) -> None:
 
 
 def _run(corpus: Corpus, out: Path, **kwargs: object):
+    defaults: dict[str, object] = {
+        "gemini_base": out / "_no_gemini",
+        "antigravity_base": out / "_no_antigravity",
+    }
+    defaults.update(kwargs)
     return run_live(
         root=corpus.root,
         sessions=50,
@@ -58,7 +63,7 @@ def _run(corpus: Corpus, out: Path, **kwargs: object):
         cursor_user=corpus.cursor_user,
         cursor_home=corpus.cursor_home,
         home=corpus.root.parent.parent,
-        **kwargs,  # type: ignore[arg-type]
+        **defaults,  # type: ignore[arg-type]
     )
 
 
@@ -206,3 +211,110 @@ def test_frozen_set_keeps_its_held_out_sessions_out(tmp_path: Path, corpus: Corp
     assert not removed[0].startswith("0 ")
     metrics = second.per_encoder["hash-768-v1"]["type:unanswerable"]
     assert metrics["false_sufficient"] == 0.0  # type: ignore[index]
+
+
+def test_live_eval_ingests_gemini_and_antigravity_and_handles_missing_dirs(
+    tmp_path: Path, corpus: Corpus
+) -> None:
+    gemini_chats = tmp_path / "gemini_tmp" / "proj" / "chats"
+    gemini_chats.mkdir(parents=True)
+    (gemini_chats / "session-1.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "g1",
+                        "role": "user",
+                        "cwd": str(corpus.root),
+                        "content": (
+                            "Let's use PostgreSQL 16 for the billing ledger "
+                            "because we need strict serializable transactions."
+                        ),
+                        "timestamp": "2026-10-15T10:00:00Z",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "g2",
+                        "role": "model",
+                        "cwd": str(corpus.root),
+                        "content": "Understood, billing ledger will run on PostgreSQL 16.",
+                        "timestamp": "2026-10-15T10:00:20Z",
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    agy_logs = tmp_path / "agy_brain" / "conv-live-1" / ".system_generated" / "logs"
+    agy_logs.mkdir(parents=True)
+    (agy_logs / "transcript.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "a1",
+                        "role": "user",
+                        "cwd": str(corpus.root),
+                        "text": (
+                            "Always prefer ruff format over black for formatting "
+                            "because it matches our CI configuration."
+                        ),
+                        "timestamp": "2026-10-16T10:00:00Z",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "a2",
+                        "role": "assistant",
+                        "cwd": str(corpus.root),
+                        "text": "Got it, formatting will use ruff format to match CI.",
+                        "timestamp": "2026-10-16T10:00:20Z",
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "repo"
+    report, _ = run_live(
+        root=corpus.root,
+        sessions=20,
+        questions=20,
+        holdout=0.0,
+        out_root=out,
+        claude_base=tmp_path / "missing_claude",
+        cursor_user=tmp_path / "missing_cursor_user",
+        cursor_home=tmp_path / "missing_cursor_home",
+        gemini_base=tmp_path / "gemini_tmp",
+        antigravity_base=tmp_path / "agy_brain",
+        home=tmp_path,
+    )
+    assert report.ingest["sessions"] == 2
+    assert report.counts["turns"] == 4
+    assert report.counts["pointers_active"] >= 2
+    assert report.questions.get("echo", 0) >= 2
+    metrics = report.per_encoder["hash-768-v1"]
+    assert "source:gemini_cli" in metrics
+    assert "source:antigravity" in metrics
+
+    # Missing directories across all four sources must succeed cleanly.
+    empty_report, _ = run_live(
+        root=corpus.root,
+        sessions=20,
+        questions=20,
+        holdout=0.0,
+        out_root=tmp_path / "empty_repo",
+        claude_base=tmp_path / "no_claude",
+        cursor_user=tmp_path / "no_cursor_user",
+        cursor_home=tmp_path / "no_cursor_home",
+        gemini_base=tmp_path / "no_gemini",
+        antigravity_base=tmp_path / "no_agy",
+        home=tmp_path,
+    )
+    assert empty_report.ingest.get("sessions", 0) == 0
+    assert empty_report.counts["turns"] == 0

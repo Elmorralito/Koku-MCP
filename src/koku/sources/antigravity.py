@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from koku.sources._jsonl import parse_timestamp, scan_jsonl_transcript
+from koku.sources._jsonl import parse_timestamp, scan_jsonl_transcript, take_newest
 from koku.sources.base import (
     Boundary,
     CursorEntry,
@@ -52,7 +52,7 @@ def _parse_line(
                 RawTurn(
                     key=key,
                     role="user",
-                    kind="message",
+                    kind="text",
                     text=text,
                     raw_hash=sha256_hex(raw_text.encode("utf-8")),
                     locator={"file": locator, "line": line_no},
@@ -66,7 +66,7 @@ def _parse_line(
                 RawTurn(
                     key=key,
                     role="assistant",
-                    kind="message",
+                    kind="text",
                     text=raw_text.strip(),
                     raw_hash=sha256_hex(raw_text.encode("utf-8")),
                     locator={"file": locator, "line": line_no},
@@ -104,8 +104,9 @@ class AntigravityAdapter:
 
     name = NAME
 
-    def __init__(self, base: Path | None = None) -> None:
+    def __init__(self, base: Path | None = None, *, newest: int = 0) -> None:
         self._base = base if base is not None else default_base()
+        self._newest = newest
 
     def files(self) -> list[Path]:
         """Discover Antigravity ``transcript.jsonl`` files under ``base``."""
@@ -113,7 +114,7 @@ class AntigravityAdapter:
             return []
         found = sorted(self._base.glob("*/.system_generated/logs/transcript.jsonl"))
         found.extend(p for p in sorted(self._base.glob("*/transcript.jsonl")) if p not in found)
-        return found
+        return take_newest(found, self._newest)
 
     def scan(
         self,

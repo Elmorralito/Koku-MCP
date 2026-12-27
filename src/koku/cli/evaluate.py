@@ -16,7 +16,10 @@ def add_eval_arguments(evaluation: argparse.ArgumentParser) -> None:
     evaluation.add_argument(
         "--live",
         action="store_true",
-        help="recall on your own Claude Code and Cursor sessions; local-only (ADR-062)",
+        help=(
+            "recall on your own Claude Code, Cursor, Gemini CLI, and Antigravity sessions;"
+            " local-only (ADR-062)"
+        ),
     )
     evaluation.add_argument("--sessions", type=int, default=40)
     evaluation.add_argument("--questions", type=int, default=60)

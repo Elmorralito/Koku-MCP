@@ -138,3 +138,17 @@ def scan_jsonl_transcript(
         title=title,
     )
     return SessionBatch(session=session, turns=turns, cursor=cursor)
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def take_newest(paths: list[Path], newest: int) -> list[Path]:
+    """Keep at most ``newest`` paths ordered by most recent modification time (0 = all)."""
+    if newest <= 0 or len(paths) <= newest:
+        return paths
+    return sorted(paths, key=_mtime, reverse=True)[:newest]
