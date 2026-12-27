@@ -5,7 +5,8 @@
 ## 1. What it answers
 
 "Can koku give back what I decided, preferred or asked for in an earlier session — in other
-words than I used then, as of now rather than as of then, across Claude Code and Cursor — and say
+words than I used then, as of now rather than as of then, across Claude Code, Cursor, Gemini CLI,
+and Antigravity — and say
 so when it has nothing?" Recall@k with intervals, the current-vs-stale order, cross-application
 recall, the false-sufficient rate on unanswerable questions, latency, pointer-run token cost, and
 (with labels) pointer precision.

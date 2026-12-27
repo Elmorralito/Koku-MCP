@@ -3,7 +3,8 @@
 What it does:
 1. Builds a **throwaway** encrypted environment file in a private temporary directory with a
    random in-memory key. No registry, no keychain entry, no marker in any user folder.
-2. Ingests the user's Claude Code and Cursor sessions for **one project root** (the product's own
+2. Ingests the user's Claude Code, Cursor, Gemini CLI, and Antigravity sessions for **one
+   project root** (the product's own
    boundary, ADR-057) through the product pipeline — or, with ``all_projects``, every project
    below the home folder. A deterministic share of sessions (``holdout``) is read and then
    removed before consolidation: their questions have no answer in memory.
@@ -66,9 +67,11 @@ from koku.pointers.generator import run as run_pointers
 from koku.pointers.rules import CUES
 from koku.redact.redactor import for_home
 from koku.security.keys import generate_data_key
-from koku.sources.base import Adapter
+from koku.sources.antigravity import AntigravityAdapter
+from koku.sources.base import SOURCES, Adapter
 from koku.sources.claude_code import ClaudeCodeAdapter
 from koku.sources.cursor import CursorAdapter
+from koku.sources.gemini_cli import GeminiCliAdapter
 from koku.storage.environment import EnvironmentFile
 from koku.vector.embed import Embedder, HashingEmbedder
 from koku.vector.index import embed_missing
@@ -141,6 +144,8 @@ def run_live(  # noqa: PLR0915
     claude_base: Path | None = None,
     cursor_user: Path | None = None,
     cursor_home: Path | None = None,
+    gemini_base: Path | None = None,
+    antigravity_base: Path | None = None,
     home: Path | None = None,
 ) -> tuple[LiveReport, Path]:
     """Run the live eval and write its private outputs. Returns the report and the output dir."""
@@ -157,7 +162,7 @@ def run_live(  # noqa: PLR0915
         try:
             store = MemoryStore(env)
             with env.transaction():
-                for source in ("claude_code", "cursor"):
+                for source in SOURCES:
                     store.set_source(source, enabled=True, root=str(boundary), when=now_utc())
             adapters: list[Adapter] = [
                 ClaudeCodeAdapter(claude_base, newest=sessions),
@@ -167,6 +172,8 @@ def run_live(  # noqa: PLR0915
                     newest=max(1, sessions // 2),
                     transcripts_below_root=all_projects,
                 ),
+                GeminiCliAdapter(gemini_base, newest=sessions),
+                AntigravityAdapter(antigravity_base, newest=sessions),
             ]
             redactor = for_home(home)
             t0 = time.perf_counter()

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 from koku.engine import brain
+from koku.memory.store import TurnRow
+from koku.pointers.rules import drafts_for
 from koku.sources.antigravity import AntigravityAdapter
 from koku.sources.base import SOURCES, ScanStats
 from koku.sources.copilot_cli import CopilotCliAdapter
@@ -214,3 +217,112 @@ def test_launcher_five_host_syntax_and_shipped_skills() -> None:
     assert "koku deck" in koku_skill
     assert "sync_ingest" in sync_skill
     assert "external_uid" in sync_skill
+
+
+def test_gemini_and_antigravity_emit_text_kind_and_produce_t0_drafts(tmp_path: Path) -> None:
+    proj = tmp_path / "repo"
+    proj.mkdir()
+
+    gemini_chats = tmp_path / "gemini_tmp" / "proj" / "chats"
+    gemini_chats.mkdir(parents=True)
+    (gemini_chats / "session-t0.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "g1",
+                        "role": "user",
+                        "cwd": str(proj),
+                        "content": "Let's use SQLite WAL mode because reads must not block writes.",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "g2",
+                        "role": "model",
+                        "cwd": str(proj),
+                        "content": "Understood, WAL mode is enabled.",
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    agy_logs = tmp_path / "agy_brain" / "conv-t0" / ".system_generated" / "logs"
+    agy_logs.mkdir(parents=True)
+    (agy_logs / "transcript.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "a1",
+                        "role": "user",
+                        "cwd": str(proj),
+                        "text": "Always prefer typing annotations on public functions.",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "a2",
+                        "role": "assistant",
+                        "cwd": str(proj),
+                        "text": "Got it, I will annotate public functions.",
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    for adapter in (
+        GeminiCliAdapter(tmp_path / "gemini_tmp"),
+        AntigravityAdapter(tmp_path / "agy_brain"),
+    ):
+        batches = list(adapter.scan(proj, {}, ScanStats()))
+        assert len(batches) == 1
+        assert [t.kind for t in batches[0].turns] == ["text", "text"]
+        turn_rows = [
+            TurnRow(
+                id=f"TU-{idx}",
+                session_id=f"sess-{adapter.name}",
+                seq=idx,
+                role=t.role,
+                kind=t.kind,
+                text=t.text,
+                at=t.at,
+                files=t.files,
+                raw_hash=t.raw_hash,
+                sensitivity="internal",
+            )
+            for idx, t in enumerate(batches[0].turns)
+        ]
+        drafts = drafts_for(turn_rows)
+        assert drafts, f"{adapter.name} produced no T0 drafts"
+
+
+def test_gemini_and_antigravity_newest_cap(tmp_path: Path) -> None:
+    g_chats = tmp_path / "gemini_tmp" / "proj" / "chats"
+    g_chats.mkdir(parents=True)
+    g_old = g_chats / "session-old.jsonl"
+    g_new = g_chats / "session-new.jsonl"
+    g_old.write_text("", encoding="utf-8")
+    g_new.write_text("", encoding="utf-8")
+    os.utime(g_old, (1_700_000_000, 1_700_000_000))
+    os.utime(g_new, (1_700_001_000, 1_700_001_000))
+    assert GeminiCliAdapter(tmp_path / "gemini_tmp", newest=1).files() == [g_new]
+
+    a_base = tmp_path / "agy_brain"
+    a_old_dir = a_base / "conv-old" / ".system_generated" / "logs"
+    a_new_dir = a_base / "conv-new" / ".system_generated" / "logs"
+    a_old_dir.mkdir(parents=True)
+    a_new_dir.mkdir(parents=True)
+    a_old = a_old_dir / "transcript.jsonl"
+    a_new = a_new_dir / "transcript.jsonl"
+    a_old.write_text("", encoding="utf-8")
+    a_new.write_text("", encoding="utf-8")
+    os.utime(a_old, (1_700_000_000, 1_700_000_000))
+    os.utime(a_new, (1_700_001_000, 1_700_001_000))
+    assert AntigravityAdapter(a_base, newest=1).files() == [a_new]

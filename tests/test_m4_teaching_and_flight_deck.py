@@ -79,7 +79,7 @@ def test_teaching_v2_triggers_and_voi_boosts(tmp_path: Path) -> None:
                         id=f"TU-{idx}",
                         session_id=sid,
                         role="user",
-                        kind="message",
+                        kind="text",
                         text="Check PGBOUNCER pooling settings before deploy",
                         redactions={},
                         raw_hash=f"rh-{idx}",
