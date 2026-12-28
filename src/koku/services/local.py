@@ -435,6 +435,15 @@ class LocalClient:
         """Opt a source in or out (CLI only, ADR-057)."""
         return self.services.ingest.set_source(env_id, source, enabled=enabled, forget=forget)
 
+    def register_agent(
+        self, agent_id: str, *, display_name: str, host_kind: str
+    ) -> dict[str, object]:
+        """Mint a fresh host bearer token (CLI only)."""
+        rec, raw_token = self.services.authz.register_agent(
+            agent_id, display_name=display_name, host_kind=host_kind
+        )
+        return {"agent_id": rec.agent_id, "token": raw_token}
+
     def memory_cycle(
         self,
         env_id: str,

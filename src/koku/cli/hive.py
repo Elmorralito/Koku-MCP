@@ -19,12 +19,13 @@ import webbrowser
 from pathlib import Path
 from types import FrameType
 
-from koku.cli.common import fail, local_engine
+from koku.cli.common import fail, local_engine, open_client
 from koku.cli.ui_server import FlightDeckServer
 from koku.engine import daemon
 from koku.engine import hosts as host_sync
 from koku.engine.errors import EngineError
 from koku.engine.paths import socket_path
+from koku.engine.service import Engine
 
 COMMANDS: tuple[str, ...] = ("learn", "sync-hosts", "deck")
 DEFAULT_HTTP_URL = "http://127.0.0.1:41900/mcp"
@@ -155,18 +156,20 @@ def _run_sync_hosts(parsed: argparse.Namespace) -> int:
         return 0 if bool(res["ok"]) else 1
 
     try:
-        engine = local_engine()
+        client = open_client()
     except EngineError as exc:
         return fail(exc)
     try:
         minted: dict[str, str] = {}
         for host in hosts:
-            _rec, raw_token = engine.services.authz.register_agent(
+            registered = client.register_agent(
                 host,
                 display_name=host.replace("_", " ").title(),
                 host_kind=host,
             )
-            minted[host] = raw_token
+            raw_token = registered.get("token")
+            if isinstance(raw_token, str) and raw_token:
+                minted[host] = raw_token
         res = host_sync.sync_hosts(
             tokens=minted,
             http_url=str(parsed.http_url),
@@ -177,7 +180,8 @@ def _run_sync_hosts(parsed: argparse.Namespace) -> int:
     except EngineError as exc:
         return fail(exc)
     finally:
-        engine.close()
+        if isinstance(client, Engine):
+            client.close()
     sys.stdout.write(json.dumps(res, sort_keys=True) + "\n")
     return 0 if bool(res["ok"]) else 1
 
