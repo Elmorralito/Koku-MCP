@@ -21,11 +21,13 @@ from koku.engine.errors import EngineError
 from koku.engine.ipc import EngineServer
 from koku.engine.keys import MemoryKeyStore
 from koku.engine.service import Engine
+from koku.memory.candidates import _repeated_doc_reread
 from koku.memory.store import MemoryStore
 from koku.shim import _ensure_engine
 from koku.sources.base import ScanStats
 from koku.sources.cursor import CursorAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
+from koku.storage.environment import EnvironmentFile
 from koku.storage.errors import StorageError
 from koku.vector.embed import HashingEmbedder
 
@@ -476,4 +478,58 @@ def test_flight_deck_serves_registered_environments_memory_and_learn(tmp_path: P
         assert card.get("card_id") == "card-readme"
     finally:
         srv.close()
+        eng.close()
+
+
+def test_repeated_doc_reread_resolves_asset_uri(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    doc = root / "ARCHITECTURE.md"
+    doc.write_text("# Architecture\n\nSingle-writer DuckDB.\n", encoding="utf-8")
+
+    eng = Engine(tmp_path / "data", MemoryKeyStore())
+    try:
+        env_id = eng.setup(root, "general", "internal")
+        eng.refresh(env_id)
+
+        def _check(env: object) -> None:
+            assert isinstance(env, EnvironmentFile)
+            row = env.execute("SELECT id, uri FROM assets LIMIT 1").fetchone()
+            assert row is not None
+            asset_id, asset_uri = str(row[0]), str(row[1])
+            for idx in range(3):
+                sid = f"SES-{idx}"
+                eid = f"EP-{idx}"
+                env.execute(
+                    "INSERT INTO mem_sessions "
+                    "(id, source, external_id, cwd, branch, title, started_at, turn_count, "
+                    "sensitivity, status, created_at) "
+                    "VALUES (?, 'cursor', ?, ?, 'main', 's', TIMESTAMP '2026-12-01 00:00:00', "
+                    "1, 'internal', 'active', TIMESTAMP '2026-12-01 00:00:00')",
+                    [sid, sid, str(root)],
+                )
+                env.execute(
+                    "INSERT INTO mem_episodes "
+                    "(id, session_id, first_seq, last_seq, started_at, ended_at, title, "
+                    "summary, files, sensitivity, status, created_at) "
+                    "VALUES (?, ?, 0, 1, TIMESTAMP '2026-12-01 00:00:00', "
+                    "TIMESTAMP '2026-12-01 00:01:00', 'ep', '', '[]', 'internal', 'active', "
+                    "TIMESTAMP '2026-12-01 00:00:00')",
+                    [eid, sid],
+                )
+                env.execute(
+                    "INSERT INTO mem_links "
+                    "(src_id, dst_id, link_type, weight, basis, created_at) "
+                    "VALUES (?, ?, 'touched', 1.0, 'test', TIMESTAMP '2026-12-01 00:00:00')",
+                    [eid, asset_id],
+                )
+            found = _repeated_doc_reread(MemoryStore(env))
+            assert len(found) == 1
+            node = found[0].nodes[0]
+            assert node["id"] == asset_id
+            assert node["text"] == asset_uri
+            assert node["n"] == 3
+
+        eng.handles.with_env(env_id, _check)
+    finally:
         eng.close()
