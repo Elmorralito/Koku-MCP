@@ -13,9 +13,11 @@ carry codes only. A new recovery key is returned once to the caller and never st
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import Any
 
 from koku.engine.keys import KeyStore, MemoryKeyStore
 from koku.services.authz import AuthzService
@@ -120,6 +122,33 @@ class Engine(LocalClient):
                 embedder=embedder,
             )
         )
+        self._deck_lock = threading.Lock()
+        self._deck_server: Any = None
+        self.services.runtime.set_deck_hooks(self._ensure_deck_url, self._close_deck)
+
+    def _ensure_deck_url(self, port: int = 0) -> dict[str, object]:
+        with self._deck_lock:
+            if self._deck_server is None:
+                from koku.cli.ui_server import FlightDeckServer  # noqa: PLC0415
+
+                srv = FlightDeckServer(self, port=port)
+                srv.start()
+                self._deck_server = srv
+                return {"url": srv.launch_url, "port": srv.port}
+            url = self._deck_server.reissue_launch_url()
+            return {"url": url, "port": self._deck_server.port}
+
+    def _close_deck(self) -> None:
+        with self._deck_lock:
+            srv = self._deck_server
+            self._deck_server = None
+        if srv is not None:
+            srv.close()
+
+    def close(self) -> None:
+        """Close any lazy Flight Deck server and release engine resources."""
+        self.services.runtime.close_deck()
+        super().close()
 
     @property
     def handles(self) -> EnvironmentHandles:

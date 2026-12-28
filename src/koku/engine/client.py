@@ -214,6 +214,20 @@ class Client(Protocol):
     ) -> Mapping[str, object]:
         """Mint a fresh host bearer token (CLI only)."""
 
+    def deck_url(self, port: int = 0) -> Mapping[str, object]:
+        """Ensure the loopback Flight Deck UI is running and return its launch URL (CLI only)."""
+
+    def learn(
+        self,
+        vault: str,
+        *,
+        summary: str,
+        detail: str = "",
+        kind: str = "fact",
+        sensitivity: str = "internal",
+    ) -> Mapping[str, object]:
+        """Proactively teach a standing fact or preference (CLI only)."""
+
     def memory_cycle(
         self, env_id: str, *, source: str = "", pointers: bool = True
     ) -> Mapping[str, object]:
@@ -731,6 +745,32 @@ class SocketClient:
         return self._call(
             "admin.register_agent",
             {"agent_id": agent_id, "display_name": display_name, "host_kind": host_kind},
+        )
+
+    def deck_url(self, port: int = 0) -> Mapping[str, object]:
+        """Ensure the loopback Flight Deck UI is running and return its launch URL (CLI only)."""
+        return self._call("admin.deck_url", {"port": port})
+
+    def learn(
+        self,
+        vault: str,
+        *,
+        summary: str,
+        detail: str = "",
+        kind: str = "fact",
+        sensitivity: str = "internal",
+    ) -> Mapping[str, object]:
+        """Proactively teach a standing fact or preference (CLI only)."""
+        return self._call(
+            "admin.learn",
+            {
+                "vault": vault,
+                "summary": summary,
+                "detail": detail,
+                "kind": kind,
+                "sensitivity": sensitivity,
+            },
+            timeout=_mining_timeout(),
         )
 
     def memory_cycle(

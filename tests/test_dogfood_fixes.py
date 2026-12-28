@@ -6,6 +6,7 @@ import argparse
 import sys
 import types
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -145,11 +146,13 @@ def test_recall_skips_bare_slash_command_turns(tmp_path: object) -> None:
 
 
 def test_deck_refuses_to_open_local_engine_when_daemon_running(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setenv("KOKU_SOCKET", str(tmp_path / "missing.sock"))
     monkeypatch.setattr(hive.daemon, "socket_answers", lambda _path: True)
     parsed = argparse.Namespace(command="deck", port=0, no_browser=True, once=True)
     code = hive.run(parsed)
     assert code == 2
-    assert "CTX-ENG-001" in capsys.readouterr().err
+    assert "CTX-IPC-001" in capsys.readouterr().err

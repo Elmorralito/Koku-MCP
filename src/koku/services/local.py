@@ -444,6 +444,24 @@ class LocalClient:
         )
         return {"agent_id": rec.agent_id, "token": raw_token}
 
+    def deck_url(self, port: int = 0) -> dict[str, object]:
+        """Ensure the loopback Flight Deck UI is running and return its launch URL (CLI only)."""
+        return self.services.runtime.deck_url(port)
+
+    def learn(
+        self,
+        vault: str,
+        *,
+        summary: str,
+        detail: str = "",
+        kind: str = "fact",
+        sensitivity: str = "internal",
+    ) -> dict[str, object]:
+        """Proactively teach a standing fact or preference (CLI only)."""
+        return self.services.knowledge.learn(
+            vault, summary=summary, detail=detail, kind=kind, sensitivity=sensitivity
+        )
+
     def memory_cycle(
         self,
         env_id: str,
