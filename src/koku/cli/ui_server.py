@@ -276,7 +276,12 @@ def _dispatch_get(  # noqa: PLR0911, PLR0912
         return eng.teach_candidates(parts[2], limit)
     if len(parts) == 4 and parts[:2] == ["api", "env"] and parts[3] == "graph":
         limit = min(max(int(query.get("limit", "120")), 10), 300)
-        return eng.graph_view(parts[2], projection=query.get("projection", "overview"), limit=limit)
+        return eng.graph_view(
+            parts[2],
+            projection=query.get("projection", "overview"),
+            key=query.get("key", ""),
+            limit=limit,
+        )
     if parts == ["api", "workspaces"]:
         return _api_list_workspaces(eng)
     if len(parts) == 4 and parts[:2] == ["api", "workspaces"] and parts[3] == "cockpit":
@@ -513,7 +518,9 @@ def _api_learn(eng: Engine, body: Mapping[str, object]) -> dict[str, object]:
 
 def _api_distill_card(eng: Engine, body: Mapping[str, object]) -> dict[str, object]:
     vault_id = str(body.get("vault_id") or "brain")
-    if not eng.services.authz.workspace_allows_vault(vault_id):
+    if eng.handles.registry.get(vault_id) is None and not eng.services.authz.workspace_allows_vault(
+        vault_id
+    ):
         raise EngineError("CTX-AUTHZ-WS")
     raw_sources = body.get("source_urns", [])
     sources = [str(s) for s in raw_sources] if isinstance(raw_sources, list) else []
