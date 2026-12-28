@@ -29,12 +29,9 @@ from koku.engine.client import Client, SocketClient
 from koku.engine.errors import EngineError
 from koku.engine.paths import socket_path
 
-_EDIT_TOOLS = frozenset(
+_EDIT_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+_HOST_EDIT_TOOLS = frozenset(
     {
-        "Write",
-        "Edit",
-        "MultiEdit",
-        "NotebookEdit",
         "write_file",
         "edit_file",
         "write_to_file",
@@ -43,6 +40,7 @@ _EDIT_TOOLS = frozenset(
         "StrReplace",
     }
 )
+_ALL_EDIT_TOOLS = _EDIT_TOOLS | _HOST_EDIT_TOOLS
 _EVENT_ALIASES: Mapping[str, str] = {
     "PreToolUse": "PreToolUse",
     "preToolUse": "PreToolUse",  # Cursor
@@ -148,7 +146,7 @@ def _push(
 ) -> None:
     tool = payload.get("tool_name")
     args = payload.get("tool_input")
-    if tool not in _EDIT_TOOLS or not isinstance(args, dict):
+    if tool not in _ALL_EDIT_TOOLS or not isinstance(args, dict):
         return
     target = (
         args.get("file_path")
