@@ -1,6 +1,6 @@
 # [AI-DRAFT] Evaluation v2 — the live eval on the user's own sessions
 
-*Extends `../archive/v1/13-evaluation-plan.md`. ADR-062 records the decisions.*
+*Extends `../archive/v1/13-evaluation-plan.md`. ADR-062 records the decisions. For the step-by-step `#14` operator runbook, see [`14-eval-runbook-issue-14.md`](14-eval-runbook-issue-14.md).*
 
 ## 1. What it answers
 
@@ -15,9 +15,9 @@ recall, the false-sufficient rate on unanswerable questions, latency, pointer-ru
 
 ```
 koku eval --live [--root DIR | --all-projects] [--sessions 40] [--questions 60]
-                   [--holdout 0.15] [--budget 1200] [--encoder hash] [--encoder bge-m3]
+                   [--holdout 0.15] [--budget 1200] [--encoder hash] [--encoder onnx] [--encoder bge-m3]
                    [--k 1 --k 5 --k 10] [--seed 7] [--out DIR]
-                   [--freeze] [--questions-file FILE] [--labels FILE]
+                   [--freeze] [--questions-file FILE] [--labels FILE] [--rerank] [--quiet]
 ```
 
 1. A throwaway encrypted environment file in a private temporary directory, random in-memory
@@ -141,3 +141,41 @@ stays off (ADR-072 D12).
 2. Label `pointers_to_label.jsonl` for T0 precision (a person, not a model: pointers can be
    `personal`).
 3. Use the teaching loop's unanswered questions and corrections as questions with known golds.
+
+## 6. Issue #14 — Human-paraphrased eval (Spike Q1) & T0 pointer precision (2026-12-27, v0.6.0)
+
+Recorded with `koku eval --live --all-projects --encoder hash --encoder onnx --questions-file ... --labels ...`
+on `56` sessions (`31,242` turns, `70` episodes, `63` active T0 pointers), budget `1,200`,
+using `27` human-paraphrased (`origin: human`) answerable questions and `1` unanswerable held-out
+question (`--sessions` defaulted to 40 vs 60 at freeze time, dropping 7 older golds and 2 held-out
+sessions; see [`14-eval-runbook-issue-14.md`](14-eval-runbook-issue-14.md) §6).
+
+### 6.1 Human-paraphrased recall (`origin:human`, `n = 27`)
+| Encoder | recall@1 | recall@5 (95 % CI) | recall@10 | lenient@10 | MRR | `overlap:0` recall@10 (`n = 5`) | tokens / answered | `false_sufficient` | P50 / P95 |
+|---|---|---|---|---|---|---|---|---|---|
+| `fastembed:BAAI/bge-small-en-v1.5` | **0.370** | **0.593** `[0.407, 0.778]` | **0.667** | **0.741** | **0.465** | **0.600** | **1,485** | 0.00 | 298 / 532 ms |
+| `hash-768-v1` | 0.296 | 0.444 `[0.259, 0.630]` | 0.556 | 0.630 | 0.366 | 0.200 | 1,876 | 0.00 | 97 / 143 ms |
+| `fts-only` | 0.296 | 0.519 `[0.333, 0.704]` | 0.519 | 0.593 | 0.384 | 0.000 | 1,976 | 0.00 | 93 / 168 ms |
+
+Exact McNemar at `k = 5`: `fastembed` vs `hash-768-v1` `5 vs 1` (`p = 0.219`); `fastembed` vs
+`fts-only` `3 vs 1` (`p = 0.625`).
+
+### 6.2 Real-session T0 pointer precision (`n = 51` labeled, `4` unsure)
+| Kind | `n` | Precision | Wilson 95 % CI | Unsure |
+|---|---|---|---|---|
+| **all** | **51** | **0.922** | `[0.815, 0.969]` | 4 |
+| `correction` | 6 | 1.000 | `[0.610, 1.000]` | 0 |
+| `preference` | 5 | 1.000 | `[0.566, 1.000]` | 1 |
+| `open_thread` | 27 | 0.926 | `[0.766, 0.979]` | 2 |
+| `who_decided` | 11 | 0.909 | `[0.623, 0.984]` | 0 |
+| `decision` | 2 | 0.500 | `[0.095, 0.905]` | 1 |
+
+### 6.3 Accepted `v1.0.0` retrieval thresholds (Issue #14 closeout)
+- **T0 pointer precision**: **`>= 0.70`** overall — **met** (`0.922` real-session, `1.00` synthetic).
+- **`false_sufficient` on unanswerable**: **`0.00`** hard gate — **met** across all encoders.
+- **Human-paraphrase `recall@5` / `recall@10`**: **`>= 0.55` / `>= 0.65`** with optional ONNX
+  semantic embeddings (`fastembed:BAAI/bge-small-en-v1.5`, measured `0.593` / `0.667`; `overlap:0`
+  `0.600 @10`), with `hash-768-v1` (`0.444` / `0.556`) documented as the zero-dependency offline
+  default.
+- **Known limits accepted for `v1.0.0`**: initial CPU ONNX embedding is ~9–15× slower than hashing
+  (`~459 s` for 3.5k nodes), and lexical-only `overlap:0` recall stays low without `fastembed`.

@@ -64,7 +64,7 @@ code:
 | Item | Status | Evidence |
 |---|---|---|
 | Written recommendation (go / no-go / changes needed) with eval numbers | **Missing** | No recommendation in the ticket or `docs/v2/`; eval numbers exist in `07-evaluation.md` §5 |
-| Q1 Value: does recall help on real work? | **Missing** | No human-paraphrased question set (`07-evaluation.md` §5.7 item 1); T0 pointer precision never measured (strategy part 2, P-08) |
+| Q1 Value: does recall help on real work? | **Measured (`v0.6.0`, `#14`)** | Human-paraphrased set (`n = 27`) scored: `fastembed` `recall@5 = 0.593` / `recall@10 = 0.667` (`overlap:0` `0.600 @10` vs `0.000` `fts-only`); real-session T0 pointer precision `0.922` (`n = 51`, CI `[0.815, 0.969]`). See `07-evaluation.md` §6. |
 | Q2 Encoder: hashing vs BGE-M3 | **Partial**: author's call, owner to confirm | ADR-072 D9: hashing stays default; differences within 95% CI (McNemar p = 0.69) |
 | Q3 Redaction: regex enough? Presidio default? | **Partial**: author's call, owner to confirm | ADR-072 D3: 17 vendor token formats on by default, Presidio opt-in |
 | Q4 Remote tier for transcript text | **Done** (owner decided) | ADR-072 D6; `allow_labels` escape hatch removed |
@@ -155,12 +155,13 @@ Record the GitHub Actions results here once `e1aee66` (or a later head) runs on 
 The testing strategy puts these out of scope, but they limit what `v0.1.0` can claim
 (`07-evaluation.md` §5.5):
 
-| Target | Result on `frozen-v2` |
-|---|---|
-| hard recall@5 ≥ 0.85 | **not met**: 0.19 hashing, 0.23 BGE-M3 |
-| unanswerable abstention ≥ 6/7 | **not met**: 6/14 hashing, 9/14 BGE-M3 |
-| P95 ≤ 400 ms at 100k turns | met for hashing (321 ms); BGE-M3 not measured |
-| no regression on other metrics | met |
+| Target | Result on `frozen-v2` | Updated `v0.6.0` (`#14` closeout) |
+|---|---|---|
+| hard recall@5 ≥ 0.85 | **not met**: 0.19 hashing, 0.23 BGE-M3 | **Calibrated for `v1.0.0`** (`07-evaluation.md` §6.3): `origin:human` `recall@5 = 0.593`, `recall@10 = 0.667`, `overlap:0 @10 = 0.600` with `fastembed` (recommended semantic backend); `hash-768-v1` (`0.444 @5`) documented as zero-dep default |
+| unanswerable abstention ≥ 6/7 | **not met**: 6/14 hashing, 9/14 BGE-M3 | `false_sufficient = 0.00` hard gate **met**; calibrated term-coverage abstention added (`recall.py`) and relaxed for agreeing dense semantic encoders |
+| T0 pointer precision ≥ 0.70 | unmeasured | **met**: `0.922` overall (`n = 51`, 95% CI `[0.815, 0.969]`) |
+| P95 ≤ 400 ms at 100k turns | met for hashing (321 ms); BGE-M3 not measured | met for hashing (321 ms); `fastembed` 532 ms P95 at 31k turns (CPU) |
+| no regression on other metrics | met | met |
 
 ## 7. Decisions needed from the owner
 

@@ -22,7 +22,7 @@ from koku.memory import consolidate as consolidation
 from koku.memory import decay, ids, teach
 from koku.memory.ingest import ingest
 from koku.memory.link import link
-from koku.memory.recall import KINDS, Query, parse_when, recall
+from koku.memory.recall import KINDS, Query, Reranker, parse_when, recall
 from koku.memory.settings import MemorySettings, machine_age, memory_settings
 from koku.memory.store import CONTENT_POLICY, MemoryStore, now_utc
 from koku.memory.text import clip, estimate_tokens
@@ -237,6 +237,7 @@ def recall_memory(
     kinds: Sequence[str] = (),
     sources: Sequence[str] = (),
     explain: bool = False,
+    reranker: Reranker | None = None,
 ) -> dict[str, object]:
     """``memory.recall`` (05-contracts §1.1); with ``explain``, the ranking factors too."""
     if not query.strip():
@@ -258,7 +259,7 @@ def recall_memory(
         kinds=tuple(kinds),
         sources=tuple(source_name(s) for s in sources),
     )
-    return recall(store, q, embedder, explain=explain)
+    return recall(store, q, embedder, explain=explain, reranker=reranker)
 
 
 def list_pointers(

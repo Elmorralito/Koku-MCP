@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import math
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -17,6 +18,9 @@ from koku.vector.embed import normalize
 
 DEFAULT_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_FLASHRANK_MODEL = "ms-marco-MiniLM-L-12-v2"
+#: 512-token models (e.g. bge-small-en-v1.5) truncate past ~512 tokens (~1,800-2,000 chars);
+#: capping input length avoids wasted CPU tokenization with zero semantic loss.
+DEFAULT_MAX_CHARS = 2000
 _MODEL_DIMS: dict[str, int] = {
     "BAAI/bge-small-en-v1.5": 384,
     "intfloat/multilingual-e5-small": 384,
@@ -41,6 +45,8 @@ class FastEmbedOnnxEmbedder:
 
     model_name: str = DEFAULT_FASTEMBED_MODEL
     local_files_only: bool = True
+    max_chars: int = DEFAULT_MAX_CHARS
+    threads: int | None = None
     _dim: int | None = None
     _model: object | None = None
 
@@ -70,10 +76,18 @@ class FastEmbedOnnxEmbedder:
             return self._model
         mod = _import_optional("fastembed")
         cls = getattr(mod, "TextEmbedding")  # noqa: B009
-        self._model = cls(
-            model_name=self.model_name,
-            local_files_only=self.local_files_only,
-        )
+        threads = self.threads if self.threads is not None else os.cpu_count()
+        try:
+            self._model = cls(
+                model_name=self.model_name,
+                local_files_only=self.local_files_only,
+                threads=threads,
+            )
+        except TypeError:
+            self._model = cls(
+                model_name=self.model_name,
+                local_files_only=self.local_files_only,
+            )
         return self._model
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -82,7 +96,8 @@ class FastEmbedOnnxEmbedder:
             return []
         model = self._load()
         embed_fn = getattr(model, "embed")  # noqa: B009
-        vectors = embed_fn(list(texts))
+        clipped = [t[: self.max_chars] if self.max_chars > 0 else t for t in texts]
+        vectors = embed_fn(clipped)
         out = [normalize([float(x) for x in vec]) for vec in vectors]
         if out:
             self._dim = len(out[0])

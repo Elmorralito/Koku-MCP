@@ -23,7 +23,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 from koku.memory.federated import CrossRefEdge, FederatedCandidate, Scope
 from koku.memory.store import CONTENT_POLICY, MemoryStore, aware, now_utc
@@ -39,6 +39,7 @@ RRF_K = 120
 VECTOR_WEIGHT = 1.0
 KEYWORD_WEIGHT = 1.0
 CANDIDATES = 60
+RERANK_TOP = 20
 #: A pointer is the distilled form of its evidence (measured with ``koku eval --live``;
 #: 1.15 → 1.4 in legacy-item, ADR-072 D7).
 POINTER_BOOST = 1.4
@@ -116,8 +117,55 @@ def parse_when(value: str, *, now: datetime | None = None, end: bool = False) ->
 _SLASH_ONLY = re.compile(r"^/[a-z][a-z0-9_-]*$", re.IGNORECASE)
 
 
+class Reranker(Protocol):
+    """Optional cross-encoder reranker (e.g. ``FlashRankReranker``)."""
+
+    def rerank(self, query: str, passages: Sequence[tuple[str, str]]) -> dict[str, float]:
+        """Return ``{node_id: relevance_probability}`` in ``[0, 1]``."""
+
+
+def _apply_rerank(
+    query_text: str,
+    scored: list[tuple[float, str]],
+    nodes: dict[str, dict[str, object]],
+    reranker: Reranker,
+) -> list[tuple[float, str]]:
+    """Rerank the top ``RERANK_TOP`` candidates; fall back to ``scored`` on any error."""
+    head = scored[:RERANK_TOP]
+    tail = scored[RERANK_TOP:]
+    passages = [
+        (node_id, str(nodes[node_id].get("text", ""))[:1500])
+        for _, node_id in head
+        if node_id in nodes
+    ]
+    if not passages:
+        return scored
+    try:
+        ce_scores = reranker.rerank(query_text, passages)
+    except Exception:
+        return scored
+    if not ce_scores:
+        return scored
+    top_rrf = head[0][0] if head and head[0][0] > 0 else 1.0
+    floor = tail[0][0] if tail else 0.0
+    reranked: list[tuple[float, str]] = []
+    for base, node_id in head:
+        ce = min(1.0, max(0.0, float(ce_scores.get(node_id, 0.0))))
+        norm_rrf = base / top_rrf
+        # Keep reranked scores strictly above tail's floor while preserving relative drop-off.
+        blended = floor + (0.65 * ce + 0.35 * norm_rrf) * max(top_rrf, 1e-6)
+        reranked.append((blended, node_id))
+    reranked.sort(key=lambda item: (-item[0], item[1]))
+    return reranked + tail
+
+
 def recall(
-    store: MemoryStore, query: Query, embedder: Embedder | None, *, explain: bool = False
+    store: MemoryStore,
+    query: Query,
+    embedder: Embedder | None,
+    *,
+    explain: bool = False,
+    reranker: Reranker | None = None,
 ) -> dict[str, object]:
     """Rank memory nodes for ``query`` and pack them within the token budget.
 
@@ -155,6 +203,8 @@ def recall(
             continue
         scored.append((base * _weight(node), node_id))
     scored.sort(key=lambda item: (-item[0], item[1]))
+    if reranker is not None and scored:
+        scored = _apply_rerank(query.text, scored, nodes, reranker)
     pack = _pack(store, scored, nodes, query.budget)
     pack["coverage"] = {
         **(vindex.coverage(store, embedder.model_id) if embedder is not None else {}),
@@ -165,8 +215,11 @@ def recall(
     # Vector and keyword search agreeing on a top result is the signal that the answer is in
     # memory at all; top-10 agreement + query term coverage calibrates abstention (issue #14).
     agree = None if not vector else bool(set(vector[:AGREE_TOP]) & set(keyword[:AGREE_TOP]))
+    semantic = bool(vector) and not encoder.startswith("hash")
     coverage = _top_term_coverage(query.text, pack)
-    pack["sufficiency"] = _sufficiency(scored, pack, agree=agree, term_coverage=coverage)
+    pack["sufficiency"] = _sufficiency(
+        scored, pack, agree=agree, term_coverage=coverage, semantic=semantic
+    )
     if explain:
         pack["explain"] = _explanation(
             query,
@@ -628,10 +681,12 @@ def _sufficiency(
     *,
     agree: bool | None = None,
     term_coverage: float | None = None,
+    semantic: bool = False,
 ) -> dict[str, object]:
     # A best-cosine threshold was measured and rejected: neither encoder
     # separates answerable from unanswerable questions by similarity; agreement + query term
-    # coverage does better (issue #14).
+    # coverage does better (issue #14). Dense semantic encoders skip the lexical coverage gate
+    # when rankings already agree so zero-overlap paraphrases are not falsely abstained.
     nodes = pack.get("nodes")
     delivered = nodes if isinstance(nodes, list) else []
     if not delivered:
@@ -645,7 +700,7 @@ def _sufficiency(
             ],
         }
     min_cov = MIN_TERM_COVERAGE_FTS if agree is None else MIN_TERM_COVERAGE_HYBRID
-    if term_coverage is not None and term_coverage < min_cov:
+    if term_coverage is not None and term_coverage < min_cov and not (semantic and agree is True):
         return {
             "verdict": "INSUFFICIENT",
             "reasons": [

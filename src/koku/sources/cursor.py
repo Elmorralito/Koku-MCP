@@ -29,6 +29,7 @@ stage; nothing is logged.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -114,6 +115,7 @@ class CursorAdapter:
         composer_ids: set[str] = set()
         yield from self._composers(boundary, cursors, stats, composer_ids)
         yield from self._agent_transcripts(boundary, cursors, stats, composer_ids)
+        yield from self._cli_chats(boundary, cursors, stats, composer_ids)
         yield from self._legacy_tabs(boundary, cursors, stats)
 
     # -- composer ---------------------------------------------------------------------------
@@ -234,6 +236,49 @@ class CursorAdapter:
             if row is None or row[0] is None:
                 continue
             yield from _read_tabs(workspace.name, folder, row[0], cursors, stats)
+
+    # -- cursor-cli (~/.cursor/chats/<md5(workspace)>/<chatId>/store.db) ---------------------
+
+    def _cli_chats(
+        self,
+        boundary: Boundary,
+        cursors: Mapping[str, CursorEntry],
+        stats: ScanStats,
+        seen: set[str],
+    ) -> Iterator[SessionBatch]:
+        chats_root = self._home / "chats"
+        if not chats_root.is_dir():
+            return
+        root_hashes: dict[str, str] = {}
+        for folder in (boundary.root, *boundary.extra):
+            resolved = str(folder.expanduser().resolve())
+            digest = hashlib.md5(resolved.encode("utf-8"), usedforsecurity=False).hexdigest()
+            root_hashes[digest] = resolved
+        candidates: list[tuple[Path, str]] = []
+        for ws_dir in sorted(chats_root.iterdir()):
+            if not ws_dir.is_dir():
+                continue
+            known_cwd = root_hashes.get(ws_dir.name, "")
+            for chat_dir in sorted(ws_dir.iterdir()):
+                if not chat_dir.is_dir() or chat_dir.name in seen:
+                    continue
+                db_path = chat_dir / "store.db"
+                if not db_path.is_file():
+                    continue
+                cwd = known_cwd or _cli_chat_cwd(chat_dir)
+                if not cwd or not boundary.admits(cwd):
+                    stats.add("outside_boundary")
+                    continue
+                candidates.append((db_path, cwd))
+        if self._newest and len(candidates) > self._newest:
+            candidates.sort(key=lambda item: item[0].stat().st_mtime, reverse=True)
+            candidates = candidates[: self._newest]
+        for db_path, cwd in candidates:
+            chat_id = db_path.parent.name
+            batch = _read_cli_chat_db(db_path, chat_id, cwd, cursors, stats)
+            if batch is not None:
+                seen.add(chat_id)
+                yield batch
 
 
 def _read_composer(  # noqa: PLR0917
@@ -576,3 +621,152 @@ def _ms(value: object) -> datetime | None:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
             return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     return None
+
+
+def _cli_chat_cwd(chat_dir: Path) -> str:
+    """Read workspace/cwd from ``meta.json`` next to ``store.db`` if present."""
+    meta_file = chat_dir / "meta.json"
+    if not meta_file.is_file():
+        return ""
+    try:
+        raw = json.loads(meta_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(raw, Mapping):
+        return ""
+    for key in ("cwd", "workspace", "workspacePath", "root"):
+        val = raw.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _cli_blob_turns(
+    blob_id: str, idx: int, msg: Mapping[str, object], locator: str, at: datetime | None
+) -> list[RawTurn]:
+    role = str(msg.get("role") or "").lower()
+    if role not in ("user", "assistant"):
+        return []
+    content = msg.get("content")
+    turns: list[RawTurn] = []
+    if isinstance(content, str):
+        text = clean_user_text(content) if role == "user" else content.strip()
+        if text:
+            turns.append(
+                RawTurn(
+                    key=f"{blob_id}:{idx}",
+                    role=role,
+                    kind="text",
+                    text=text,
+                    raw_hash=sha256_hex(content.encode("utf-8")),
+                    locator={"store": locator, "blob": blob_id},
+                    at=at,
+                )
+            )
+        return turns
+    if not isinstance(content, list):
+        return turns
+    for bidx, block in enumerate(content):
+        if not isinstance(block, Mapping):
+            continue
+        btype = str(block.get("type") or "")
+        if btype == "text":
+            raw_t = str(block.get("text") or "")
+            text = clean_user_text(raw_t) if role == "user" else raw_t.strip()
+            if text:
+                turns.append(
+                    RawTurn(
+                        key=f"{blob_id}:{idx}:{bidx}",
+                        role=role,
+                        kind="text",
+                        text=text,
+                        raw_hash=sha256_hex(raw_t.encode("utf-8")),
+                        locator={"store": locator, "blob": blob_id},
+                        at=at,
+                    )
+                )
+        elif btype in ("tool_use", "tool-call") and role == "assistant":
+            tname = str(block.get("name") or block.get("toolName") or "")
+            targs = block.get("input") or block.get("args") or {}
+            if tname:
+                turns.append(
+                    RawTurn(
+                        key=f"{blob_id}:{idx}:{bidx}",
+                        role="assistant",
+                        kind="tool_call",
+                        text=tname,
+                        raw_hash=sha256_hex(tname.encode("utf-8")),
+                        locator={"store": locator, "blob": blob_id},
+                        at=at,
+                        files=paths_in(targs),
+                        tool=tname,
+                    )
+                )
+    return turns
+
+
+def _read_cli_chat_db(
+    db_path: Path,
+    chat_id: str,
+    cwd: str,
+    cursors: Mapping[str, CursorEntry],
+    stats: ScanStats,
+) -> SessionBatch | None:
+    """Read one ``cursor-agent`` ``store.db`` (``meta`` + JSON ``blobs``) read-only."""
+    try:
+        st = db_path.stat()
+    except OSError:
+        stats.add("db_unreadable")
+        return None
+    size, mtime = st.st_size, st.st_mtime
+    wal = db_path.with_name(db_path.name + "-wal")
+    with suppress(OSError):
+        wst = wal.stat()
+        size += wst.st_size
+        mtime = max(mtime, wst.st_mtime)
+    locator = f"cursor-cli:{home_relative(db_path)}"
+    prev = cursors.get(locator)
+    if prev is not None and prev.size == size and prev.mtime == mtime:
+        stats.add("unchanged")
+        return None
+    try:
+        conn = connect_ro(db_path)
+    except sqlite3.Error:
+        stats.add("db_unreadable")
+        return None
+    try:
+        title = ""
+        created_at: datetime | None = None
+        with suppress(sqlite3.Error, ValueError):
+            row = conn.execute("SELECT value FROM meta WHERE key = '0'").fetchone()
+            if row and isinstance(row[0], str):
+                meta_obj = json.loads(bytes.fromhex(row[0]).decode("utf-8"))
+                if isinstance(meta_obj, Mapping):
+                    title = str(meta_obj.get("name") or "")[:200]
+                    created_at = _ms(meta_obj.get("createdAt"))
+        try:
+            blob_rows = conn.execute("SELECT id, data FROM blobs ORDER BY rowid").fetchall()
+        except sqlite3.Error:
+            stats.add("unknown_shape")
+            return None
+        turns: list[RawTurn] = []
+        for idx, (blob_id, data) in enumerate(blob_rows):
+            if not isinstance(data, (bytes, bytearray, str)):
+                continue
+            raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+            if not raw_bytes.lstrip().startswith(b"{"):
+                continue  # protobuf/binary node; skip safely per ADR-063
+            msg = _loads(raw_bytes)
+            if isinstance(msg, Mapping):
+                turns.extend(_cli_blob_turns(str(blob_id), idx, msg, locator, created_at))
+        if not turns:
+            return None
+        stats.add("sessions")
+        digest = sha256_hex(f"{chat_id}:{len(turns)}".encode())
+        return SessionBatch(
+            RawSession(NAME, f"cli-{chat_id}", cwd, title=title),
+            turns,
+            CursorEntry(locator, size, mtime, len(turns), digest),
+        )
+    finally:
+        conn.close()

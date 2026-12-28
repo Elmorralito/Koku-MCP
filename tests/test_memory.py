@@ -16,7 +16,7 @@ from koku.memory.consolidate import build_episode, consolidate, segment
 from koku.memory.decay import FLOOR, strength
 from koku.memory.ingest import ingest
 from koku.memory.link import link
-from koku.memory.recall import Query, _sufficiency, _top_term_coverage, recall
+from koku.memory.recall import Query, _apply_rerank, _sufficiency, _top_term_coverage, recall
 from koku.memory.store import MemoryStore
 from koku.redact import Redactor
 from koku.sources.claude_code import ClaudeCodeAdapter
@@ -271,6 +271,16 @@ def test_sufficiency_verdict() -> None:
     assert (
         _sufficiency(scored, one, agree=True, term_coverage=0.30)["verdict"] == "LIKELY_SUFFICIENT"
     )
+    # Dense semantic encoders with agreeing rankings allow zero-overlap paraphrases,
+    # while disagreeing rankings still abstain.
+    assert (
+        _sufficiency(scored, one, agree=True, term_coverage=0.0, semantic=True)["verdict"]
+        == "LIKELY_SUFFICIENT"
+    )
+    assert (
+        _sufficiency(scored, one, agree=False, term_coverage=0.0, semantic=True)["verdict"]
+        == "INSUFFICIENT"
+    )
     # _top_term_coverage skips short queries (<3 content words) and unions top 5 delivered nodes.
     assert _top_term_coverage("bun frontend", one) is None
     assert _top_term_coverage("frontend package manager bun", {"nodes": []}) == 0.0
@@ -281,6 +291,27 @@ def test_sufficiency_verdict() -> None:
         ]
     }
     assert _top_term_coverage("frontend package manager bun", multi) == 1.0
+
+
+def test_apply_rerank_promotes_cross_encoder_match_and_degrades_on_error() -> None:
+    class _FakeReranker:
+        def rerank(self, query: str, passages: list[tuple[str, str]]) -> dict[str, float]:
+            assert query == "package manager"
+            return {pid: (0.95 if pid == "TU-2" else 0.10) for pid, _ in passages}
+
+    class _BrokenReranker:
+        def rerank(self, query: str, passages: list[tuple[str, str]]) -> dict[str, float]:
+            raise RuntimeError("boom")
+
+    scored = [(0.9, "TU-1"), (0.5, "TU-2")]
+    nodes: dict[str, dict[str, object]] = {
+        "TU-1": {"text": "generic note"},
+        "TU-2": {"text": "use bun as package manager"},
+    }
+    promoted = _apply_rerank("package manager", scored, nodes, _FakeReranker())  # type: ignore[arg-type]
+    assert promoted[0][1] == "TU-2"
+    fallback = _apply_rerank("package manager", scored, nodes, _BrokenReranker())  # type: ignore[arg-type]
+    assert fallback == scored
 
 
 def test_forget_leaves_no_derived_text(store: MemoryStore, corpus: Corpus, adapters: list) -> None:

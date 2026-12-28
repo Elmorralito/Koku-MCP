@@ -53,23 +53,27 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypeVar
+from typing import TextIO, TypeVar
+
+from tqdm import tqdm
 
 from koku.engine import brain
 from koku.engine.errors import EngineError
 from koku.memory.consolidate import consolidate
 from koku.memory.ingest import ingest
 from koku.memory.link import link
+from koku.memory.recall import Reranker
 from koku.memory.store import MemoryStore, now_utc
 from koku.memory.text import clip, content_words, sentences
 from koku.pointers.generator import SYSTEM_PROMPT, Budget, template_texts
 from koku.pointers.generator import run as run_pointers
-from koku.pointers.rules import CUES
+from koku.pointers.rules import CUES, usable_open_thread
 from koku.redact.redactor import for_home
 from koku.security.keys import generate_data_key
 from koku.sources.antigravity import AntigravityAdapter
 from koku.sources.base import SOURCES, Adapter
 from koku.sources.claude_code import ClaudeCodeAdapter
+from koku.sources.copilot_cli import CopilotCliAdapter
 from koku.sources.cursor import CursorAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
 from koku.storage.environment import EnvironmentFile
@@ -125,7 +129,7 @@ class LiveReport:
     notes: list[str] = field(default_factory=list)
 
 
-def run_live(  # noqa: PLR0915
+def run_live(  # noqa: PLR0912, PLR0915
     *,
     root: Path | None = None,
     all_projects: bool = False,
@@ -145,8 +149,11 @@ def run_live(  # noqa: PLR0915
     cursor_user: Path | None = None,
     cursor_home: Path | None = None,
     gemini_base: Path | None = None,
+    copilot_base: Path | None = None,
     antigravity_base: Path | None = None,
     home: Path | None = None,
+    progress: TextIO | None = None,
+    rerank: bool = False,
 ) -> tuple[LiveReport, Path]:
     """Run the live eval and write its private outputs. Returns the report and the output dir."""
     home = home or Path.home()
@@ -157,6 +164,7 @@ def run_live(  # noqa: PLR0915
     scratch = Path(tempfile.mkdtemp(prefix="koku-live-"))
     report = LiveReport(boundary="all projects below home" if all_projects else "one project")
     rng = random.Random(seed)  # noqa: S311
+    ui = _EvalProgress(progress)
     try:
         env = EnvironmentFile.create(scratch / "live.duckdb", generate_data_key())
         try:
@@ -173,12 +181,18 @@ def run_live(  # noqa: PLR0915
                     transcripts_below_root=all_projects,
                 ),
                 GeminiCliAdapter(gemini_base, newest=sessions),
+                CopilotCliAdapter(copilot_base),
                 AntigravityAdapter(antigravity_base, newest=sessions),
             ]
             redactor = for_home(home)
+            ui.note("ingesting sessions...")
             t0 = time.perf_counter()
             report.ingest = ingest(env, boundary, adapters, redactor=redactor)
             report.stages_s["ingest"] = _since(t0)
+            ui.note(
+                f"ingested {report.ingest.get('sessions', 0)} sessions, "
+                f"{report.ingest.get('turns_stored', 0)} turns ({report.stages_s['ingest']}s)"
+            )
             if questions_file is None:
                 held = _hold_out(store, holdout, rng)
             else:
@@ -187,10 +201,13 @@ def run_live(  # noqa: PLR0915
                 held = []
                 removed = _remove_sessions_of(store, _unanswerable_hashes(questions_file))
                 report.notes.append(f"{removed} held-out sessions of the frozen set removed")
+            ui.note("consolidating & linking...")
             t0 = time.perf_counter()
             consolidate(store)
             link(store, boundary)
             report.stages_s["consolidate_link"] = _since(t0)
+            ui.note(f"consolidated & linked ({report.stages_s['consolidate_link']}s)")
+            ui.note("generating T0 pointers...")
             t0 = time.perf_counter()
             pointer_report = run_pointers(store, redactor=redactor, budget=Budget())
             report.stages_s["pointers_t0"] = _since(t0)
@@ -199,6 +216,10 @@ def run_live(  # noqa: PLR0915
                 "model_estimated_tokens_per_run": _model_estimate(store),
             }
             report.counts = store.counts()
+            ui.note(
+                f"pointers ready: {report.counts.get('pointers_active', 0)} active "
+                f"({report.stages_s['pointers_t0']}s)"
+            )
             if questions_file is not None:
                 qs, missing = load_questions(store, questions_file)
                 if missing:
@@ -207,15 +228,50 @@ def run_live(  # noqa: PLR0915
                 qs = make_questions(store, questions, held=held, rng=rng)
             report.questions = dict(Counter(q.type for q in qs))
             hits: dict[str, list[int | None]] = {}
+            reranker: Reranker | None = None
+            if rerank:
+                ui.note("loading FlashRank reranker...")
+                reranker = _reranker()
             for name in encoders:
+                ui.note(f"loading encoder {name}...")
                 embedder = _encoder(name)
                 t0 = time.perf_counter()
-                embed_missing(store, embedder, limit=1_000_000)
+                on_embed, close_embed = ui.bar(f"embed {name}", "node")
+                try:
+                    embed_missing(store, embedder, limit=1_000_000, on_progress=on_embed)
+                finally:
+                    close_embed()
                 report.stages_s[f"embed_{name}"] = _since(t0)
-                metrics, ranks = score(env, qs, embedder, ks, budget=budget, seed=seed)
+                on_score, close_score = ui.bar(f"score {name}", "q")
+                try:
+                    metrics, ranks = score(
+                        env,
+                        qs,
+                        embedder,
+                        ks,
+                        budget=budget,
+                        seed=seed,
+                        on_progress=on_score,
+                        reranker=reranker,
+                    )
+                finally:
+                    close_score()
                 report.per_encoder[embedder.model_id] = metrics
                 hits[embedder.model_id] = ranks
-            metrics, ranks = score(env, qs, None, ks, budget=budget, seed=seed)
+            on_fts, close_fts = ui.bar("score fts-only", "q")
+            try:
+                metrics, ranks = score(
+                    env,
+                    qs,
+                    None,
+                    ks,
+                    budget=budget,
+                    seed=seed,
+                    on_progress=on_fts,
+                    reranker=reranker,
+                )
+            finally:
+                close_fts()
             report.per_encoder["fts-only"] = metrics
             hits["fts-only"] = ranks
             report.comparisons = compare(hits, qs, k=5 if 5 in ks else max(ks))
@@ -231,8 +287,74 @@ def run_live(  # noqa: PLR0915
     return report, out_dir
 
 
+class _EvalProgress:
+    """Counts-only progress notes and ``tqdm`` bars for ``koku eval --live``."""
+
+    def __init__(self, out: TextIO | None) -> None:
+        self._out = out
+
+    def note(self, text: str) -> None:
+        if self._out is not None:
+            self._out.write(f"[eval] {text}\n")
+            self._out.flush()
+
+    def bar(
+        self, desc: str, unit: str
+    ) -> tuple[Callable[[int, int], None] | None, Callable[[], None]]:
+        if self._out is None:
+            return None, _noop
+        out = self._out
+        holder: list[tqdm[object]] = []
+
+        def _update(done: int, total: int) -> None:
+            if total <= 0:
+                return
+            if not holder:
+                holder.append(
+                    tqdm(
+                        total=total,
+                        initial=min(done, total),
+                        desc=desc,
+                        unit=unit,
+                        file=out,
+                        ascii=True,
+                        leave=True,
+                        dynamic_ncols=False,
+                        mininterval=0.25,
+                    )
+                )
+                return
+            bar = holder[0]
+            delta = min(done, total) - bar.n
+            if delta > 0:
+                bar.update(delta)
+
+        def _close() -> None:
+            if holder:
+                holder[0].close()
+                holder.clear()
+
+        return _update, _close
+
+
+def _noop() -> None:
+    return None
+
+
+def _noop_progress(_done: int, _total: int) -> None:
+    return None
+
+
 def _since(t0: float) -> float:
     return round(time.perf_counter() - t0, 2)
+
+
+def _reranker() -> Reranker:
+    from koku.vector.onnx import FlashRankReranker  # noqa: PLC0415
+
+    if not FlashRankReranker.is_available():
+        raise RuntimeError("flashrank is not installed; run `pip install flashrank`")
+    return FlashRankReranker()
 
 
 def _encoder(name: str) -> Embedder:
@@ -294,14 +416,23 @@ def _hold_out(store: MemoryStore, share: float, rng: random.Random) -> list[_Hel
     with store.env.transaction():
         store.env.execute("DELETE FROM mem_turns WHERE list_contains(?, session_id)", [ids])
         store.env.execute("DELETE FROM mem_sessions WHERE list_contains(?, id)", [ids])
-    # A cue that also appears in a kept session is answerable after all: drop it.
+    # A cue that also appears (or strongly overlaps) in a kept session is answerable: drop it.
     kept = {
         str(r[0])
         for r in store.env.execute(
             "SELECT DISTINCT text FROM mem_turns WHERE role = 'user' AND kind = 'text'"
         ).fetchall()
     }
-    return [c for c in cues if not any(c.text in text for text in kept)]
+    kept_words = [set(content_words(t)) for t in kept]
+    out: list[_Held] = []
+    for c in cues:
+        if any(c.text in text for text in kept):
+            continue
+        cw = set(content_words(c.text))
+        if len(cw) >= 3 and any(len(cw & kw) / len(cw | kw) >= 0.75 for kw in kept_words if kw):
+            continue
+        out.append(c)
+    return out
 
 
 def _unanswerable_hashes(path: Path) -> set[str]:
@@ -336,12 +467,15 @@ def _cue(text: str) -> str:
     """The first sentence of ``text`` that states a decision, preference, correction or plan."""
     for sentence in sentences(text):
         words = sentence.split()
-        if (
-            5 <= len(words) <= 40
-            and "[REDACTED" not in sentence
-            and any(c.search(sentence) for c in CUES)
-        ):
-            return sentence
+        if not (5 <= len(words) <= 40 and "[REDACTED" not in sentence):
+            continue
+        matched = [c for c in CUES if c.search(sentence)]
+        if not matched:
+            continue
+        # If the sentence only matched _OPEN (last entry in CUES), require concrete subject matter.
+        if len(matched) == 1 and matched[0] is CUES[-1] and not usable_open_thread(sentence):
+            continue
+        return sentence
     return ""
 
 
@@ -618,23 +752,37 @@ def load_questions(store: MemoryStore, path: Path) -> tuple[list[LiveQuestion], 
     """
     out: list[LiveQuestion] = []
     missing = 0
+    seen_qids: set[str] = set()
+    seen_typed_hashes: set[tuple[str, str]] = set()
     by_hash = {
-        str(r[0]): (str(r[1]), str(r[2] or ""))
+        str(r[0]): (str(r[1]), str(r[2] or ""), str(r[3] or ""))
         for r in store.env.execute(
-            "SELECT raw_hash, id, episode_id FROM mem_turns WHERE text <> ''"
+            "SELECT t.raw_hash, t.id, t.episode_id, s.source "
+            "FROM mem_turns t JOIN mem_sessions s ON s.id = t.session_id "
+            "WHERE t.text <> ''"
         ).fetchall()
     }
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         q = LiveQuestion(**json.loads(line))
+        if q.qid and q.qid in seen_qids:
+            missing += 1
+            continue
         if q.type in ("echo", "lexical"):
-            found = by_hash.get(q.gold_hash)
-            if found is None:
+            key = (q.type, q.gold_hash)
+            if key in seen_typed_hashes:
                 missing += 1
                 continue
+            found = by_hash.get(q.gold_hash)
+            if found is None or (q.source and found[2] and q.source != found[2]):
+                missing += 1
+                continue
+            seen_typed_hashes.add(key)
             q.gold, q.gold_turns = [found[0]], [found[0]]
             q.lenient = [found[1]] if found[1] else []
+        if q.qid:
+            seen_qids.add(q.qid)
         out.append(q)
     return out, missing
 
@@ -650,6 +798,8 @@ def score(  # noqa: PLR0915
     *,
     budget: int = DEFAULT_BUDGET,
     seed: int = 7,
+    on_progress: Callable[[int, int], None] | None = None,
+    reranker: Reranker | None = None,
 ) -> tuple[dict[str, object], list[int | None]]:
     """Metrics for one encoder (``None`` = keyword only), and the strict rank per question."""
     store = MemoryStore(env)
@@ -660,10 +810,15 @@ def score(  # noqa: PLR0915
     verdicts: list[str] = []
     stale_served: list[bool] = []
     tokens: list[int] = []  # what the pack cost, per question
-    for q in qs:
+    total_qs = len(qs)
+    tick = on_progress or _noop_progress
+    tick(0, total_qs)
+    for idx, q in enumerate(qs, start=1):
         t0 = time.perf_counter()
         try:
-            body = brain.recall_memory(env, embedder, query=q.text, budget=budget)
+            body = brain.recall_memory(
+                env, embedder, query=q.text, budget=budget, reranker=reranker
+            )
         except EngineError:
             body = {"nodes": [], "sufficiency": {"verdict": "INSUFFICIENT"}}
         json.dumps(body, default=str)  # what the IPC handler pays to answer
@@ -688,6 +843,7 @@ def score(  # noqa: PLR0915
                 rank = None  # the old answer came first: wrong for "what is current"
         strict.append(rank)
         lenient.append(rank if rank is not None else _first(ranked, set(q.lenient)))
+        tick(idx, total_qs)
     metrics: dict[str, object] = {
         "latency_ms_p50": round(statistics.median(latencies), 1) if latencies else None,
         "latency_ms_p95": round(_p95(latencies), 1) if latencies else None,

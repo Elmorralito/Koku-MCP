@@ -230,7 +230,7 @@ def expand(locator: str) -> Path:
 
 
 #: Tags whose content is what the user typed: the tags go, the words stay.
-_KEEP_CONTENT = re.compile(r"</?(?:user_query|user_request|user_message)>")
+_KEEP_CONTENT = re.compile(r"</?(?:user_query|user_request|user_message)>", re.IGNORECASE)
 #: A block an application injected into the user's message (attached skills, diffs, rules, links,
 #: command output, reminders): a tag with ``_`` or ``-`` in its name, or a known one.
 _INJECTED = re.compile(

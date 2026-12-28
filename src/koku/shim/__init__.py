@@ -18,7 +18,9 @@ from __future__ import annotations
 import functools
 import json
 import os
+import subprocess
 import sys
+import time
 import uuid
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -520,13 +522,37 @@ def parse_shim_args(
     return ShimArgs(consolidated=consolidated, agent_id=agent_id, agent_token=token)
 
 
+def _ensure_engine(path: Path, client: SocketClient, *, timeout: float = 2.0) -> bool:
+    """Return True if the engine answers, lazily spawning a detached ``koku engine`` if needed."""
+    if client.ping():
+        return True
+    if os.environ.get("KOKU_NO_AUTOSTART", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    try:
+        subprocess.Popen(  # noqa: S603 - fixed local module invocation, no shell
+            [sys.executable, "-m", "koku.cli", "engine", "--socket", str(path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=sys.platform != "win32",
+        )
+    except OSError:
+        return False
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if client.ping():
+            return True
+        time.sleep(0.1)
+    return client.ping()
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``koku-shim`` console script."""
     args = sys.argv[1:] if argv is None else argv
     parsed = parse_shim_args(args)
     path = socket_path()
     client = SocketClient(path)
-    if not client.ping():
+    if not _ensure_engine(path, client):
         sys.stderr.write(f"koku-shim: no engine on {path}; start it with `koku engine`.\n")
     if parsed.consolidated:
         from koku.shim.consolidated import (  # noqa: PLC0415

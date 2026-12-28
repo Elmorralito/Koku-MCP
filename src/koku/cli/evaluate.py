@@ -48,6 +48,14 @@ def add_eval_arguments(evaluation: argparse.ArgumentParser) -> None:
     evaluation.add_argument(
         "--labels", default=None, help="a labelled pointers_to_label.jsonl to score"
     )
+    evaluation.add_argument(
+        "--quiet", "-q", action="store_true", help="suppress stage notes and progress bars"
+    )
+    evaluation.add_argument(
+        "--rerank",
+        action="store_true",
+        help="apply local FlashRank cross-encoder reranking (`pip install flashrank`)",
+    )
 
 
 def run_eval(parsed: argparse.Namespace) -> int:
@@ -71,6 +79,8 @@ def run_eval(parsed: argparse.Namespace) -> int:
         questions_file=Path(parsed.questions_file) if parsed.questions_file else None,
         freeze=parsed.freeze,
         labels_file=Path(parsed.labels) if parsed.labels else None,
+        progress=None if parsed.quiet else sys.stderr,
+        rerank=parsed.rerank,
     )
     sys.stdout.write(render(report))
     sys.stdout.write(f"private outputs (never commit): {out_dir}\n")

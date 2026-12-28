@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import random
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -14,9 +16,12 @@ from koku.cli.evaluate import add_eval_arguments
 from koku.eval.live import (
     FROZEN,
     PRIVATE,
+    LiveQuestion,
     _encoder,
     _hold_out,
+    _reranker,
     _with_ci,
+    load_questions,
     make_questions,
     mcnemar_exact,
     render,
@@ -29,7 +34,7 @@ from koku.memory.link import link
 from koku.memory.store import MemoryStore
 from koku.pointers.generator import run
 from koku.redact import Redactor
-from koku.vector.onnx import FastEmbedOnnxEmbedder
+from koku.vector.onnx import FastEmbedOnnxEmbedder, FlashRankReranker
 from tests.support import Corpus, claude_line, write_session
 
 
@@ -348,3 +353,100 @@ def test_eval_cli_accepts_onnx_encoder_and_fails_cleanly_when_missing(
     monkeypatch.setattr(FastEmbedOnnxEmbedder, "load", lambda _self: None)
     loaded = _encoder("onnx")
     assert isinstance(loaded, FastEmbedOnnxEmbedder)
+
+    monkeypatch.setattr(FlashRankReranker, "is_available", staticmethod(lambda: False))
+    with pytest.raises(RuntimeError, match="flashrank"):
+        _reranker()
+
+
+def test_live_eval_progress_output_and_quiet_flag(tmp_path: Path, corpus: Corpus) -> None:
+    parser = argparse.ArgumentParser()
+    add_eval_arguments(parser)
+    assert parser.parse_args(["--live"]).quiet is False
+    assert parser.parse_args(["--live", "--quiet"]).quiet is True
+    assert parser.parse_args(["--live", "--rerank"]).rerank is True
+
+    buf = io.StringIO()
+    run_live(
+        root=corpus.root,
+        sessions=20,
+        questions=10,
+        holdout=0.0,
+        out_root=tmp_path / "repo",
+        claude_base=corpus.claude,
+        cursor_user=corpus.cursor_user,
+        cursor_home=corpus.cursor_home,
+        gemini_base=tmp_path / "no_gemini",
+        antigravity_base=tmp_path / "no_agy",
+        home=tmp_path,
+        progress=buf,
+    )
+    out = buf.getvalue()
+    assert "[eval] ingesting sessions..." in out
+    assert "[eval] consolidating & linking..." in out
+    assert "[eval] generating T0 pointers..." in out
+    assert "embed hash" in out
+    assert "score hash" in out
+    assert "score fts-only" in out
+
+
+def test_load_questions_rejects_duplicate_qid_hash_and_source_mismatch(
+    tmp_path: Path, store: MemoryStore, corpus: Corpus, adapters: list
+) -> None:
+    ingest(store.env, corpus.root, adapters, redactor=Redactor())
+    row = store.env.execute(
+        "SELECT t.raw_hash, s.source FROM mem_turns t JOIN mem_sessions s ON s.id = t.session_id "
+        "WHERE t.role = 'user' AND t.text <> '' LIMIT 1"
+    ).fetchone()
+    assert row is not None
+    raw_hash, real_source = str(row[0]), str(row[1])
+    wrong_source = "antigravity" if real_source != "antigravity" else "cursor"
+    frozen = tmp_path / "frozen.jsonl"
+    rows = [
+        LiveQuestion(
+            qid="EC001",
+            type="echo",
+            text="Valid question",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Duplicate qid
+        LiveQuestion(
+            qid="EC001",
+            type="echo",
+            text="Dup qid",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Duplicate (type, gold_hash) with new qid
+        LiveQuestion(
+            qid="EC002",
+            type="echo",
+            text="Dup hash",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+        # Source mismatch (wrong source claiming another source's turn)
+        LiveQuestion(
+            qid="EC003",
+            type="echo",
+            text="Wrong source",
+            gold_hash=raw_hash,
+            source=wrong_source,
+        ),
+        # Lexical question sharing the same gold_hash with echo is allowed
+        LiveQuestion(
+            qid="LE001",
+            type="lexical",
+            text="Lexical baseline",
+            gold_hash=raw_hash,
+            source=real_source,
+        ),
+    ]
+    frozen.write_text(
+        "\n".join(json.dumps(asdict(r)) for r in rows) + "\n",
+        encoding="utf-8",
+    )
+    loaded, missing = load_questions(store, frozen)
+    assert [q.qid for q in loaded] == ["EC001", "LE001"]
+    assert missing == 3

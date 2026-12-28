@@ -37,6 +37,7 @@ from koku.cli import hook
 from koku.cli import memory as memory_cli
 from koku.cli import policy as policy_cli
 from koku.cli import teach as teach_cli
+from koku.cli import up as up_cli
 from koku.cli.common import fail, key_store, local_engine, open_client
 from koku.cli.evaluate import add_eval_arguments, run_eval
 from koku.cli.progress import follow
@@ -83,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         "recover": _recover,
         "service": _service,
         **dict.fromkeys(hive_cli.COMMANDS, hive_cli.run),
+        **dict.fromkeys(up_cli.COMMANDS, up_cli.run),
     }.get(parsed.command)
     if standalone is not None:
         return standalone(parsed)
@@ -106,7 +108,12 @@ def _engine(parsed: argparse.Namespace) -> int:
         if daemon.socket_answers(path):
             raise EngineError("CTX-ENG-001")
         sys.stderr.write(f"koku engine: listening on {path}\n")
-        http_port = parsed.http_port if getattr(parsed, "http_port", None) is not None else None
+        if getattr(parsed, "no_http", False):
+            http_port: int | None = None
+        elif getattr(parsed, "http_port", None) is not None:
+            http_port = parsed.http_port
+        else:
+            http_port = None if parsed.socket else 41900
         daemon.run(
             engine,
             path,
@@ -180,7 +187,15 @@ def _parser() -> argparse.ArgumentParser:
         "--http-port",
         type=int,
         default=None,
-        help="Optional 127.0.0.1 Streamable HTTP MCP port (e.g. 41900)",
+        help=(
+            "127.0.0.1 Streamable HTTP MCP port "
+            "(default: 41900 on default socket; --no-http disables)"
+        ),
+    )
+    engine.add_argument(
+        "--no-http",
+        action="store_true",
+        help="Disable the local 127.0.0.1 Streamable HTTP MCP listener",
     )
     setup = sub.add_parser("setup")
     setup.add_argument("root", nargs="?", default=".")
@@ -227,6 +242,7 @@ def _parser() -> argparse.ArgumentParser:
     explore_cli.add_parsers(sub)
     policy_cli.add_parsers(sub)
     hive_cli.add_parsers(sub)
+    up_cli.add_parsers(sub)
     return parser
 
 
@@ -421,6 +437,23 @@ def _status(client: Client, parsed: argparse.Namespace) -> int:
     unmined = body.get("unmined")
     if isinstance(unmined, list):
         sys.stdout.write(f"unmined: {len(unmined)}\n")
+    try:
+        mem = client.memory_status(env_id)
+    except EngineError:
+        return 0
+    raw_sources = mem.get("sources")
+    if isinstance(raw_sources, Mapping):
+        enabled = sorted(
+            str(k) for k, v in raw_sources.items() if isinstance(v, Mapping) and v.get("enabled")
+        )
+        sys.stdout.write(f"sources: {', '.join(enabled) or 'none'}\n")
+    counts = mem.get("counts")
+    if isinstance(counts, Mapping):
+        sys.stdout.write(
+            f"memory: {counts.get('sessions', 0)} sessions, "
+            f"{counts.get('turns', 0)} turns, "
+            f"{counts.get('pointers_active', 0)} pointers\n"
+        )
     return 0
 
 
