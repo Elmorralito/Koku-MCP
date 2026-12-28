@@ -504,6 +504,26 @@ def _mine_progress(params: Mapping[str, object]) -> Call:
     return Call((need_str(params, "env_id"), after, timeout))
 
 
+def _register_agent(params: Mapping[str, object]) -> Call:
+    return Call(
+        (need_str(params, "agent_id"),),
+        {
+            "display_name": need_str(params, "display_name"),
+            "host_kind": need_str(params, "host_kind"),
+        },
+    )
+
+
+def _agent_registered(result: object) -> Mapping[str, object]:
+    if not isinstance(result, tuple) or len(result) != 2 or not isinstance(result[1], str):
+        raise EngineError("CTX-IPC-001")
+    rec, raw_token = result
+    agent_id = getattr(rec, "agent_id", None)
+    if not isinstance(agent_id, str):
+        raise EngineError("CTX-IPC-001")
+    return {"agent_id": agent_id, "token": raw_token}
+
+
 def _m(  # noqa: PLR0917
     wire: str,
     service: str,
@@ -532,6 +552,15 @@ METHODS: tuple[MethodSpec, ...] = (
     _m("admin.rotate_master", "keys", "rotate_master", "rotate_master", True, _none),
     _m("admin.rotate_key", "keys", "rotate", "rotate_key", True, _env),
     _m("admin.recovery_key", "keys", "issue_recovery", "issue_recovery_key", True, _recovery),
+    _m(
+        "admin.register_agent",
+        "authz",
+        "register_agent",
+        "register_agent",
+        True,
+        _register_agent,
+        _agent_registered,
+    ),
     # Me node (ADR-048)
     _m("me.init", "me", "init", "me_init", True, _none),
     _m("me.add", "me", "add", "me_add", True, _text),

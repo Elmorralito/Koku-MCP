@@ -61,7 +61,15 @@ class EnvironmentHandles:
         try:
             master = keys.get_or_create("registry")
             self.registry, self.keyfile = vault.open_registry(self.data_dir, master)
-        except (EnvironmentLockedError, StorageError):
+        except EnvironmentLockedError:
+            raise EngineError("CTX-KEY-001") from None
+        except StorageError as exc:
+            detail = f"{exc} {exc.__cause__ or ''}".lower()
+            if any(
+                needle in detail
+                for needle in ("could not set lock", "conflicting lock", "lock on file")
+            ):
+                raise EngineError("CTX-ENG-001") from None
             raise EngineError("CTX-KEY-001") from None
 
     # -- registry --------------------------------------------------------------------------

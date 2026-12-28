@@ -13,6 +13,9 @@ import pytest
 from koku.cli import hook
 from koku.cli import main as cli_main
 from koku.cli.progress import StageProgress
+from koku.engine import vault
+from koku.engine.errors import EngineError
+from koku.engine.ipc import EngineServer
 from koku.engine.keys import MemoryKeyStore
 from koku.engine.service import Engine
 from koku.memory.store import MemoryStore
@@ -20,6 +23,7 @@ from koku.shim import _ensure_engine
 from koku.sources.base import ScanStats
 from koku.sources.cursor import CursorAdapter
 from koku.sources.gemini_cli import GeminiCliAdapter
+from koku.storage.errors import StorageError
 from koku.vector.embed import HashingEmbedder
 
 
@@ -276,3 +280,49 @@ def test_koku_up_and_ingest_progress_and_quiet(
 
     assert cli_main(["ingest", "--root", str(root), "--quiet"]) == 0
     assert capsys.readouterr().err == ""
+
+
+def test_koku_up_works_against_running_engine_ipc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "README.md").write_text("# Live\n\nIPC test.\n", encoding="utf-8")
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+    data = tmp_path / "data"
+    sock = tmp_path / "engine.sock"
+
+    engine = Engine(data, MemoryKeyStore())
+    server = EngineServer(engine, sock)
+    server.start()
+    try:
+        monkeypatch.setenv("KOKU_DATA_DIR", str(data))
+        monkeypatch.setenv("KOKU_SOCKET", str(sock))
+        assert (
+            cli_main(["up", str(root), "--home", str(home), "--sources", "cursor", "--json"]) == 0
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["env_id"].startswith("env-")
+        assert "cursor" in payload["synced_hosts"]
+        assert (home / ".cursor" / "mcp.json").is_file()
+
+        assert cli_main(["sync-hosts", "--host", "cursor", "--home", str(home)]) == 0
+        sync_payload = json.loads(capsys.readouterr().out)
+        assert sync_payload["ok"] is True
+        assert "cursor" in sync_payload["checked"]
+    finally:
+        server.close()
+        engine.close()
+
+
+def test_handles_duckdb_lock_conflict_raises_ctx_eng_001(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _raise_lock(_data_dir: Path, _master: str) -> object:
+        raise StorageError("Could not set lock on file registry.duckdb")
+
+    monkeypatch.setattr(vault, "open_registry", _raise_lock)
+    with pytest.raises(EngineError) as exc_info:
+        Engine(tmp_path / "data", MemoryKeyStore())
+    assert exc_info.value.code == "CTX-ENG-001"

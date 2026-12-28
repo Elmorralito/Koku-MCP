@@ -24,11 +24,12 @@ import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-from koku.cli.common import fail, local_engine
+from koku.cli.common import fail, open_client
 from koku.cli.progress import StageProgress, follow
 from koku.engine import hosts as host_sync
 from koku.engine.errors import EngineError
 from koku.engine.hosts import ALL_HOSTS, host_config_paths
+from koku.engine.service import Engine
 
 COMMANDS = ("up",)
 DEFAULT_HTTP_URL = "http://127.0.0.1:41900/mcp"
@@ -133,19 +134,19 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
         sources_to_enable = [_HOST_TO_SOURCE[h] for h in detected if h in _HOST_TO_SOURCE]
 
     try:
-        engine = local_engine()
+        client = open_client()
     except EngineError as exc:
         return fail(exc)
 
     prog = StageProgress(None if (parsed.quiet or parsed.json) else sys.stderr)
     try:
         prog.note("koku up: registering environment and enabling sources...")
-        reg = engine.register(root, parsed.domain, parsed.sensitivity, None)
+        reg = client.register(root, parsed.domain, parsed.sensitivity, None)
         env_id = str(reg["env_id"])
 
         enabled_sources: list[str] = []
         for src in sources_to_enable:
-            engine.memory_sources(env_id, src, enabled=True)
+            client.memory_sources(env_id, src, enabled=True)
             enabled_sources.append(src)
 
         file_counts: dict[str, object] = {}
@@ -156,42 +157,48 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
                 stop = threading.Event()
                 watcher = threading.Thread(
                     target=follow,
-                    args=(engine, env_id, stop, sys.stderr),
+                    args=(client, env_id, stop, sys.stderr),
                     name="koku-up-mine",
                     daemon=True,
                 )
                 watcher.start()
                 try:
-                    file_counts = dict(engine.refresh(env_id))
+                    file_counts = dict(client.refresh(env_id))
                 finally:
                     stop.set()
                     watcher.join(timeout=2.0)
             else:
-                file_counts = dict(engine.refresh(env_id))
+                file_counts = dict(client.refresh(env_id))
             if enabled_sources:
-                on_stage, on_embed, finish_embed = prog.memory_cycle_callbacks()
-                try:
-                    memory_counts = dict(
-                        engine.memory_cycle(
-                            env_id,
-                            on_stage=on_stage,
-                            on_embed_progress=on_embed,
+                if isinstance(client, Engine):
+                    on_stage, on_embed, finish_embed = prog.memory_cycle_callbacks()
+                    try:
+                        memory_counts = dict(
+                            client.memory_cycle(
+                                env_id,
+                                on_stage=on_stage,
+                                on_embed_progress=on_embed,
+                            )
                         )
-                    )
-                finally:
-                    finish_embed()
+                    finally:
+                        finish_embed()
+                else:
+                    prog.note("koku: running memory cycle via engine...")
+                    memory_counts = dict(client.memory_cycle(env_id))
 
         synced_hosts: list[str] = []
         if not parsed.no_sync and detected:
             prog.note("koku up: syncing MCP host configs...")
             minted: dict[str, str] = {}
             for host in detected:
-                _rec, raw_token = engine.services.authz.register_agent(
+                registered = client.register_agent(
                     host,
                     display_name=host.replace("_", " ").title(),
                     host_kind=host,
                 )
-                minted[host] = raw_token
+                raw_token = registered.get("token")
+                if isinstance(raw_token, str) and raw_token:
+                    minted[host] = raw_token
             sync_res = host_sync.sync_hosts(
                 tokens=minted,
                 http_url=str(parsed.http_url),
@@ -203,13 +210,14 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
             if isinstance(raw_checked, Sequence) and not isinstance(raw_checked, str):
                 synced_hosts = [str(h) for h in raw_checked]
 
-        candidates = engine.teach_candidates(env_id, 5)
+        candidates = client.teach_candidates(env_id, 5)
         cand_items = candidates.get("candidates")
         pending_questions = len(cand_items) if isinstance(cand_items, list) else 0
     except EngineError as exc:
         return fail(exc)
     finally:
-        engine.close()
+        if isinstance(client, Engine):
+            client.close()
 
     summary: dict[str, object] = {
         "env_id": env_id,

@@ -208,6 +208,11 @@ class Client(Protocol):
     ) -> Mapping[str, object]:
         """Opt a source in or out (CLI only)."""
 
+    def register_agent(
+        self, agent_id: str, *, display_name: str, host_kind: str
+    ) -> Mapping[str, object]:
+        """Mint a fresh host bearer token (CLI only)."""
+
     def memory_cycle(
         self, env_id: str, *, source: str = "", pointers: bool = True
     ) -> Mapping[str, object]:
@@ -701,6 +706,15 @@ class SocketClient:
         return self._call(
             "admin.sources",
             {"env_id": env_id, "source": source, "enabled": enabled, "forget": forget},
+        )
+
+    def register_agent(
+        self, agent_id: str, *, display_name: str, host_kind: str
+    ) -> Mapping[str, object]:
+        """Mint a fresh host bearer token (CLI only)."""
+        return self._call(
+            "admin.register_agent",
+            {"agent_id": agent_id, "display_name": display_name, "host_kind": host_kind},
         )
 
     def memory_cycle(
