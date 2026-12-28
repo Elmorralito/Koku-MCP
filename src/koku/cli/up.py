@@ -244,8 +244,9 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
             f"indexed: {summary['files_mined']} files mined, {summary['statements']} statements\n"
         )
     if pending_questions:
+        teach_cmd = "koku teach" if root == Path.cwd().resolve() else f"koku teach --root {root}"
         sys.stdout.write(
-            f"onboarding questions ready: {pending_questions} (run `koku teach` or `koku deck`)\n"
+            f"onboarding questions ready: {pending_questions} (run `{teach_cmd}` or `koku deck`)\n"
         )
     sys.stdout.write("next: leave `koku engine` running (or install via `koku service install`)\n")
     return 0

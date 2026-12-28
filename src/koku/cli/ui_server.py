@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from koku.contracts.teaching import fill
 from koku.engine.errors import EngineError
 from koku.engine.service import Engine
 
@@ -37,7 +38,7 @@ CSP = (
     "img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 _UI_DIST = Path(__file__).resolve().parents[1] / "ui_dist"
-_SPA_PREFIXES = ("/", "/workspaces", "/projects", "/graph", "/inbox", "/connections")
+_SPA_PREFIXES = ("/", "/workspaces", "/projects", "/memory", "/graph", "/inbox", "/connections")
 
 
 def _load_asset(name: str) -> bytes:
@@ -70,6 +71,14 @@ class FlightDeckServer(ThreadingHTTPServer):
     def launch_url(self) -> str:
         """Local URL carrying the single-use launch key in the URL fragment."""
         return f"http://{HOST}:{self.port}/#t={self.launch_key}"
+
+    def reissue_launch_url(self) -> str:
+        """Mint a fresh single-use launch key for another ``koku deck`` invocation."""
+        with self._key_lock:
+            self.launch_key = secrets.token_urlsafe(32)
+            self._key_used = False
+            key = self.launch_key
+        return f"http://{HOST}:{self.port}/#t={key}"
 
     def allowed_hosts(self) -> frozenset[str]:
         """Exact loopback ``Host`` values accepted by this server instance."""
@@ -248,10 +257,26 @@ class _FlightDeckHandler(BaseHTTPRequestHandler):
 # -- API route dispatchers -------------------------------------------------------------------
 
 
-def _dispatch_get(  # noqa: PLR0911
+def _dispatch_get(  # noqa: PLR0911, PLR0912
     eng: Engine, route: str, query: Mapping[str, str]
 ) -> Mapping[str, object] | None:
     parts = [p for p in route.strip("/").split("/") if p]
+    if parts == ["api", "environments"]:
+        return _api_list_environments(eng)
+    if len(parts) == 4 and parts[:2] == ["api", "env"] and parts[3] == "recall":
+        q = query.get("q", "").strip()
+        budget = min(max(int(query.get("budget", "1200")), 100), 8000)
+        return eng.memory_recall(parts[2], q, budget, "", "", [], []) if q else {"nodes": []}
+    if len(parts) == 4 and parts[:2] == ["api", "env"] and parts[3] == "pointers":
+        return eng.memory_pointers(
+            parts[2], query.get("kind", ""), query.get("topic", ""), 4000, False
+        )
+    if len(parts) == 5 and parts[:2] == ["api", "env"] and parts[3:] == ["teach", "candidates"]:
+        limit = min(max(int(query.get("limit", "20")), 1), 100)
+        return eng.teach_candidates(parts[2], limit)
+    if len(parts) == 4 and parts[:2] == ["api", "env"] and parts[3] == "graph":
+        limit = min(max(int(query.get("limit", "120")), 10), 300)
+        return eng.graph_view(parts[2], projection=query.get("projection", "overview"), limit=limit)
     if parts == ["api", "workspaces"]:
         return _api_list_workspaces(eng)
     if len(parts) == 4 and parts[:2] == ["api", "workspaces"] and parts[3] == "cockpit":
@@ -285,6 +310,8 @@ def _dispatch_post(  # noqa: PLR0911
     eng: Engine, route: str, body: Mapping[str, object]
 ) -> Mapping[str, object] | None:
     parts = [p for p in route.strip("/").split("/") if p]
+    if len(parts) == 5 and parts[:2] == ["api", "env"] and parts[3:] == ["teach", "apply"]:
+        return _api_env_teach_apply(eng, parts[2], body)
     if len(parts) == 4 and parts[:2] == ["api", "workspaces"] and parts[3] == "activate":
         return eng.services.authz.activate_workspace(parts[2])
     if parts == ["api", "orch", "steps"]:
@@ -332,6 +359,54 @@ def _dispatch_post(  # noqa: PLR0911
 # -- Endpoint implementations ----------------------------------------------------------------
 
 
+def _api_list_environments(eng: Engine) -> dict[str, object]:
+    items: list[dict[str, object]] = []
+    for rec in eng.handles.registry.list_environments():
+        try:
+            st = eng.status(rec.env_id)
+            mem = eng.memory_status(rec.env_id)
+            cands = eng.teach_candidates(rec.env_id, 20)
+        except EngineError:
+            continue
+        raw_sources = mem.get("sources")
+        enabled_sources = (
+            [
+                str(name)
+                for name, meta in raw_sources.items()
+                if isinstance(meta, Mapping) and meta.get("enabled") is True
+            ]
+            if isinstance(raw_sources, Mapping)
+            else []
+        )
+        counts = mem.get("counts")
+        counts_map = counts if isinstance(counts, Mapping) else {}
+        cand_list = cands.get("candidates")
+        pending = len(cand_list) if isinstance(cand_list, list) else 0
+        items.append(
+            {
+                "env_id": rec.env_id,
+                "name": Path(rec.root).name or rec.root,
+                "root": rec.root,
+                "domain": rec.domain,
+                "sensitivity": rec.sensitivity,
+                "files": st.get("files", 0),
+                "statements": st.get("statements", 0),
+                "sessions": counts_map.get("sessions", 0),
+                "turns": counts_map.get("turns", 0),
+                "pointers": counts_map.get("pointers", 0),
+                "enabled_sources": enabled_sources,
+                "pending_teach": pending,
+            }
+        )
+    return {"environments": items}
+
+
+def _api_env_teach_apply(eng: Engine, env_id: str, body: Mapping[str, object]) -> dict[str, object]:
+    draft = dict(body)
+    preview = eng.teach_preview(env_id, draft)
+    return dict(eng.teach_apply(env_id, {**draft, "base": preview.get("base", "")}, "ui"))
+
+
 def _api_list_workspaces(eng: Engine) -> dict[str, object]:
     return eng.services.orchestration.list_workspaces()
 
@@ -370,8 +445,29 @@ def _api_inbox(eng: Engine, project_id: str) -> dict[str, object]:
         for a in eng.services.authz.pending_approvals()
     ]
     cands: list[dict[str, object]] = []
-    if project_id and eng.services.authz.workspace_allows_vault(project_id):
-        cands = eng.services.knowledge.vault_candidates(project_id, active_project=True)
+    if project_id:
+        if eng.handles.registry.get(project_id) is not None:
+            raw_cands = eng.teach_candidates(project_id, 20).get("candidates")
+            if isinstance(raw_cands, list):
+                for item in raw_cands:
+                    if not isinstance(item, Mapping):
+                        continue
+                    enriched = dict(item)
+                    enriched["rendered_question"] = fill(item)
+                    raw_nodes = item.get("nodes")
+                    nodes = (
+                        [n for n in raw_nodes if isinstance(n, Mapping)]
+                        if isinstance(raw_nodes, list)
+                        else []
+                    )
+                    if nodes:
+                        enriched["node_id"] = str(nodes[0].get("id") or "")
+                        enriched["node_text"] = str(nodes[0].get("text") or "")
+                    if len(nodes) > 1:
+                        enriched["other_id"] = str(nodes[1].get("id") or "")
+                    cands.append(enriched)
+        elif eng.services.authz.workspace_allows_vault(project_id):
+            cands = eng.services.knowledge.vault_candidates(project_id, active_project=True)
     return {"approvals": approvals, "candidates": cands}
 
 
@@ -399,14 +495,19 @@ def _api_token_metrics(eng: Engine, vault_id: str | None) -> dict[str, object]:
 
 def _api_learn(eng: Engine, body: Mapping[str, object]) -> dict[str, object]:
     vault_id = str(body.get("vault_id") or "brain")
-    if not eng.services.authz.workspace_allows_vault(vault_id):
+    summary = str(body.get("summary") or "").strip()
+    kind = str(body.get("kind") or "domain_fact")
+    sensitivity = str(body.get("sensitivity") or "internal")
+    if eng.handles.registry.get(vault_id) is None and not eng.services.authz.workspace_allows_vault(
+        vault_id
+    ):
         raise EngineError("CTX-AUTHZ-WS")
     return eng.services.knowledge.learn(
         vault_id,
-        summary=str(body.get("summary") or ""),
+        summary=summary,
         detail=str(body.get("detail") or ""),
-        kind=str(body.get("kind") or "domain_fact"),
-        sensitivity=str(body.get("sensitivity") or "internal"),
+        kind=kind,
+        sensitivity=sensitivity,
     )
 
 

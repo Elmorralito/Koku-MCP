@@ -23,6 +23,7 @@ from koku.cli.common import fail, local_engine, open_client
 from koku.cli.ui_server import FlightDeckServer
 from koku.engine import daemon
 from koku.engine import hosts as host_sync
+from koku.engine.client import SocketClient
 from koku.engine.errors import EngineError
 from koku.engine.paths import socket_path
 from koku.engine.service import Engine
@@ -86,11 +87,11 @@ def run(parsed: argparse.Namespace) -> int:
 
 def _run_learn(parsed: argparse.Namespace) -> int:
     try:
-        engine = local_engine()
+        client = open_client()
     except EngineError as exc:
         return fail(exc)
     try:
-        res = engine.services.knowledge.learn(
+        res = client.learn(
             str(parsed.vault),
             summary=str(parsed.summary),
             detail=str(parsed.detail),
@@ -100,7 +101,8 @@ def _run_learn(parsed: argparse.Namespace) -> int:
     except EngineError as exc:
         return fail(exc)
     finally:
-        engine.close()
+        if isinstance(client, Engine):
+            client.close()
     sys.stdout.write(json.dumps(res, sort_keys=True) + "\n")
     return 0
 
@@ -188,7 +190,18 @@ def _run_sync_hosts(parsed: argparse.Namespace) -> int:
 
 def _run_deck(parsed: argparse.Namespace) -> int:
     if daemon.socket_answers(socket_path()):
-        return fail(EngineError("CTX-ENG-001"))
+        try:
+            res = SocketClient(socket_path()).deck_url(port=int(parsed.port))
+        except EngineError as exc:
+            return fail(exc)
+        url = str(res.get("url") or "")
+        if not url:
+            return fail(EngineError("CTX-IPC-001"))
+        sys.stdout.write(f"koku deck: {url}\n")
+        sys.stdout.flush()
+        if not parsed.no_browser and not parsed.once:
+            webbrowser.open(url)
+        return 0
     try:
         engine = local_engine()
     except EngineError as exc:

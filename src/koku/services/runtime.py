@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 
 from koku.contracts import API_VERSION
+from koku.engine.errors import EngineError
 
 
 class Runtime:
@@ -35,6 +36,28 @@ class Runtime:
         # Mine progress is counts only, so a poll can wait without the writer lock.
         self._mine_progress: dict[str, tuple[int, dict[str, int]]] = {}
         self._mine_cond = threading.Condition()
+        self._deck_launcher: Callable[[int], dict[str, object]] | None = None
+        self._deck_closer: Callable[[], None] | None = None
+
+    def set_deck_hooks(
+        self,
+        launcher: Callable[[int], dict[str, object]],
+        closer: Callable[[], None],
+    ) -> None:
+        """Register lazy Flight Deck lifecycle hooks owned by the Engine."""
+        self._deck_launcher = launcher
+        self._deck_closer = closer
+
+    def deck_url(self, port: int = 0) -> dict[str, object]:
+        """Ensure the loopback Flight Deck UI is running and return a fresh launch URL."""
+        if self._deck_launcher is None:
+            raise EngineError("CTX-IPC-002")
+        return self._deck_launcher(port)
+
+    def close_deck(self) -> None:
+        """Shut down the loopback Flight Deck UI if it was started."""
+        if self._deck_closer is not None:
+            self._deck_closer()
 
     def vault_lock(self, vault_id: str) -> threading.RLock:
         """Return the reentrant lock scoped to ``vault_id``.

@@ -524,6 +524,25 @@ def _agent_registered(result: object) -> Mapping[str, object]:
     return {"agent_id": agent_id, "token": raw_token}
 
 
+def _deck_url(params: Mapping[str, object]) -> Call:
+    port = integer(params, "port", 0)
+    if port < 0 or port > 65535:
+        raise EngineError("CTX-QRY-002")
+    return Call((port,))
+
+
+def _learn(params: Mapping[str, object]) -> Call:
+    return Call(
+        (need_str(params, "vault"),),
+        {
+            "summary": need_str(params, "summary"),
+            "detail": optional_str(params, "detail"),
+            "kind": optional_str(params, "kind") or "fact",
+            "sensitivity": optional_str(params, "sensitivity") or "internal",
+        },
+    )
+
+
 def _m(  # noqa: PLR0917
     wire: str,
     service: str,
@@ -543,6 +562,8 @@ def _m(  # noqa: PLR0917
 METHODS: tuple[MethodSpec, ...] = (
     # Health check: the one method the shim sends before anything else; never marks busy.
     _m("admin.ping", "runtime", "ping", "ping", False, _none, background=True),
+    _m("admin.deck_url", "runtime", "deck_url", "deck_url", True, _deck_url, background=True),
+    _m("admin.learn", "knowledge", "learn", "learn", True, _learn),
     # Environment
     _m("admin.setup", "environment", "register", "register", True, _setup),
     _m("admin.status", "environment", "status", "status", True, _env),

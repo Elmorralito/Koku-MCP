@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import json
 import sqlite3
@@ -13,6 +14,7 @@ import pytest
 from koku.cli import hook
 from koku.cli import main as cli_main
 from koku.cli.progress import StageProgress
+from koku.cli.ui_server import FlightDeckServer
 from koku.engine import vault
 from koku.engine.client import _mining_timeout
 from koku.engine.errors import EngineError
@@ -341,3 +343,114 @@ def test_mining_timeout_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setenv("KOKU_MINING_TIMEOUT", "not-a-number")
     assert _mining_timeout() == 3600.0
+
+
+def test_koku_deck_and_learn_work_against_running_engine_ipc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "README.md").write_text("# Deck\n\nLive IPC deck test.\n", encoding="utf-8")
+    data = tmp_path / "data"
+    sock = tmp_path / "engine.sock"
+
+    engine = Engine(data, MemoryKeyStore())
+    env_id = engine.setup(root, "general", "internal")
+    server = EngineServer(engine, sock)
+    server.start()
+    try:
+        monkeypatch.setenv("KOKU_DATA_DIR", str(data))
+        monkeypatch.setenv("KOKU_SOCKET", str(sock))
+
+        assert cli_main(["deck", "--no-browser"]) == 0
+        out1 = capsys.readouterr().out.strip()
+        assert out1.startswith("koku deck: http://127.0.0.1:")
+        assert "/#t=" in out1
+
+        assert cli_main(["deck", "--no-browser"]) == 0
+        out2 = capsys.readouterr().out.strip()
+        assert out2.split("/#t=")[0] == out1.split("/#t=")[0]
+        assert out2 != out1  # fresh single-use launch key on re-launch
+
+        assert (
+            cli_main(
+                [
+                    "learn",
+                    "Use ruff and mypy before pushing",
+                    "--vault",
+                    env_id,
+                    "--kind",
+                    "preference",
+                ]
+            )
+            == 0
+        )
+        learned = json.loads(capsys.readouterr().out)
+        assert str(learned.get("id", "")).startswith("PF-")
+        assert learned.get("kind") == "preference"
+    finally:
+        server.close()
+        engine.close()
+
+
+def test_flight_deck_serves_registered_environments_memory_and_learn(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "README.md").write_text("# Demo\n\nKoku uses DuckDB.\n", encoding="utf-8")
+    eng = Engine(tmp_path / "data", MemoryKeyStore())
+    env_id = eng.setup(root, "general", "internal")
+    eng.refresh(env_id)
+    srv = FlightDeckServer(eng)
+    srv.start()
+
+    def _req(
+        method: str,
+        path: str,
+        body: dict[str, object] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict[str, object]]:
+        conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+        try:
+            hdrs = dict(headers or {})
+            raw = None
+            if body is not None:
+                raw = json.dumps(body).encode("utf-8")
+                hdrs["Content-Type"] = "application/json"
+            conn.request(method, path, body=raw, headers=hdrs)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+        finally:
+            conn.close()
+
+    try:
+        st, sess = _req("POST", "/api/session", {"key": srv.launch_key})
+        assert st == 200
+        headers = {"X-Hive-Token": str(sess["token"])}
+
+        st, envs_body = _req("GET", "/api/environments", headers=headers)
+        assert st == 200
+        envs = envs_body["environments"]
+        assert isinstance(envs, list)
+        assert len(envs) == 1
+        assert envs[0]["env_id"] == env_id
+        assert envs[0]["name"] == "repo"
+
+        st, learned = _req(
+            "POST",
+            "/api/learn",
+            {"vault_id": env_id, "summary": "Always run ruff before push", "kind": "preference"},
+            headers=headers,
+        )
+        assert st == 200
+        assert str(learned.get("id", "")).startswith("PF-")
+
+        st, ptrs = _req("GET", f"/api/env/{env_id}/pointers", headers=headers)
+        assert st == 200
+        assert "nodes" in ptrs
+
+        st, graph = _req("GET", f"/api/env/{env_id}/graph", headers=headers)
+        assert st == 200
+        assert "nodes" in graph
+    finally:
+        srv.close()
+        eng.close()
