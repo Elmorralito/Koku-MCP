@@ -442,10 +442,17 @@ class LocalClient:
         source: str = "",
         pointers: bool = True,
         should_stop: Callable[[], bool] | None = None,
+        on_stage: Callable[[str], None] | None = None,
+        on_embed_progress: Callable[[int, int], None] | None = None,
     ) -> dict[str, object]:
         """Run the memory pipeline now. Counts only."""
         return self.services.ingest.cycle(
-            env_id, source=source, pointers=pointers, should_stop=should_stop
+            env_id,
+            source=source,
+            pointers=pointers,
+            should_stop=should_stop,
+            on_stage=on_stage,
+            on_embed_progress=on_embed_progress,
         )
 
     def memory_status(self, env_id: str) -> dict[str, object]:

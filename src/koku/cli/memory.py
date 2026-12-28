@@ -16,8 +16,10 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from koku.cli.progress import StageProgress
 from koku.engine.client import Client
 from koku.engine.errors import EngineError
+from koku.engine.service import Engine
 
 COMMANDS = ("sources", "ingest", "pointers", "recall", "memory")
 PHRASES = {
@@ -40,6 +42,7 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ingest.add_argument("--source", default="")
     ingest.add_argument("--root", default=".")
     ingest.add_argument("--no-pointers", action="store_true")
+    ingest.add_argument("--quiet", "-q", action="store_true", help="suppress stage notes and bars")
     pointers = sub.add_parser("pointers", help="run or list background pointers")
     pointers.add_argument("pointers_command", choices=["run", "list"])
     pointers.add_argument("--kind", default="")
@@ -127,7 +130,24 @@ def _sources(client: Client, env_id: str, parsed: argparse.Namespace) -> int:
 
 
 def _ingest(client: Client, env_id: str, parsed: argparse.Namespace) -> int:
-    body = client.memory_cycle(env_id, source=parsed.source, pointers=not parsed.no_pointers)
+    quiet = bool(getattr(parsed, "quiet", False))
+    prog = StageProgress(None if quiet else sys.stderr)
+    body: Mapping[str, object]
+    if isinstance(client, Engine):
+        on_stage, on_embed, finish_embed = prog.memory_cycle_callbacks()
+        try:
+            body = client.memory_cycle(
+                env_id,
+                source=parsed.source,
+                pointers=not parsed.no_pointers,
+                on_stage=on_stage,
+                on_embed_progress=on_embed,
+            )
+        finally:
+            finish_embed()
+    else:
+        prog.note("koku: running memory cycle via engine...")
+        body = client.memory_cycle(env_id, source=parsed.source, pointers=not parsed.no_pointers)
     sys.stdout.write(json.dumps(body, indent=2, sort_keys=True, default=str) + "\n")
     return 0
 

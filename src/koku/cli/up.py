@@ -20,10 +20,12 @@ import argparse
 import json
 import shutil
 import sys
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
 from koku.cli.common import fail, local_engine
+from koku.cli.progress import StageProgress, follow
 from koku.engine import hosts as host_sync
 from koku.engine.errors import EngineError
 from koku.engine.hosts import ALL_HOSTS, host_config_paths
@@ -63,6 +65,7 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
         help=f"Loopback HTTP MCP URL for HTTP hosts (default: {DEFAULT_HTTP_URL})",
     )
     up.add_argument("--home", default=None, help="Override home directory for host detection/sync")
+    up.add_argument("--quiet", "-q", action="store_true", help="Suppress stage notes and bars")
     up.add_argument("--json", action="store_true", help="Print machine-readable JSON summary")
 
 
@@ -134,7 +137,9 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
     except EngineError as exc:
         return fail(exc)
 
+    prog = StageProgress(None if (parsed.quiet or parsed.json) else sys.stderr)
     try:
+        prog.note("koku up: registering environment and enabling sources...")
         reg = engine.register(root, parsed.domain, parsed.sensitivity, None)
         env_id = str(reg["env_id"])
 
@@ -146,12 +151,39 @@ def run(parsed: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
         file_counts: dict[str, object] = {}
         memory_counts: dict[str, object] = {}
         if not parsed.no_index:
-            file_counts = dict(engine.refresh(env_id))
+            prog.note("koku up: indexing project files...")
+            if not (parsed.quiet or parsed.json):
+                stop = threading.Event()
+                watcher = threading.Thread(
+                    target=follow,
+                    args=(engine, env_id, stop, sys.stderr),
+                    name="koku-up-mine",
+                    daemon=True,
+                )
+                watcher.start()
+                try:
+                    file_counts = dict(engine.refresh(env_id))
+                finally:
+                    stop.set()
+                    watcher.join(timeout=2.0)
+            else:
+                file_counts = dict(engine.refresh(env_id))
             if enabled_sources:
-                memory_counts = dict(engine.memory_cycle(env_id))
+                on_stage, on_embed, finish_embed = prog.memory_cycle_callbacks()
+                try:
+                    memory_counts = dict(
+                        engine.memory_cycle(
+                            env_id,
+                            on_stage=on_stage,
+                            on_embed_progress=on_embed,
+                        )
+                    )
+                finally:
+                    finish_embed()
 
         synced_hosts: list[str] = []
         if not parsed.no_sync and detected:
+            prog.note("koku up: syncing MCP host configs...")
             minted: dict[str, str] = {}
             for host in detected:
                 _rec, raw_token = engine.services.authz.register_agent(

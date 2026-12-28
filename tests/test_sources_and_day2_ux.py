@@ -12,6 +12,7 @@ import pytest
 
 from koku.cli import hook
 from koku.cli import main as cli_main
+from koku.cli.progress import StageProgress
 from koku.engine.keys import MemoryKeyStore
 from koku.engine.service import Engine
 from koku.memory.store import MemoryStore
@@ -218,3 +219,60 @@ def test_koku_status_includes_sources_and_memory_summary(
     out = capsys.readouterr().out
     assert "sources: cursor" in out
     assert "memory: 0 sessions, 0 turns, 0 pointers" in out
+
+
+def test_stage_progress_notes_and_bar() -> None:
+    buf = io.StringIO()
+    prog = StageProgress(buf, disable=False, mininterval=0.0)
+    on_stage, on_embed, finish = prog.memory_cycle_callbacks()
+    on_stage("ingest")
+    on_stage("embed")
+    on_embed(0, 4)
+    on_embed(4, 4)
+    finish()
+    text = buf.getvalue()
+    assert "ingesting agent sessions" in text
+    assert "embedding memory nodes" in text
+    assert "embedding:" in text
+    assert "4/4" in text
+
+    quiet = StageProgress(None)
+    q_stage, q_embed, q_finish = quiet.memory_cycle_callbacks()
+    q_stage("ingest")
+    q_embed(1, 2)
+    q_finish()
+
+
+def test_koku_up_and_ingest_progress_and_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "README.md").write_text("# Demo\n\nKoku progress test.\n", encoding="utf-8")
+    home = tmp_path / "home"
+    home.mkdir()
+    data = tmp_path / "data"
+    monkeypatch.setenv("KOKU_DATA_DIR", str(data))
+    monkeypatch.setenv("KOKU_MASTER_KEY", "a" * 64)
+
+    assert cli_main(["up", str(root), "--home", str(home), "--sources", "cursor", "--no-sync"]) == 0
+    captured = capsys.readouterr()
+    assert "koku up: registering environment" in captured.err
+    assert "koku up: indexing project files" in captured.err
+    assert "koku: ingesting agent sessions" in captured.err
+
+    assert (
+        cli_main(
+            ["up", str(root), "--home", str(home), "--sources", "cursor", "--no-sync", "--quiet"]
+        )
+        == 0
+    )
+    assert capsys.readouterr().err == ""
+
+    assert cli_main(["ingest", "--root", str(root)]) == 0
+    ing_captured = capsys.readouterr()
+    assert "koku: ingesting agent sessions" in ing_captured.err
+    assert json.loads(ing_captured.out)
+
+    assert cli_main(["ingest", "--root", str(root), "--quiet"]) == 0
+    assert capsys.readouterr().err == ""

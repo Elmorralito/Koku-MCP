@@ -315,6 +315,8 @@ class IngestService(Service):
         source: str = "",
         pointers: bool = True,
         should_stop: Callable[[], bool] | None = None,
+        on_stage: Callable[[str], None] | None = None,
+        on_embed_progress: Callable[[int, int], None] | None = None,
     ) -> dict[str, object]:
         """Ingest, consolidate, link, pointers, embed, decay. Counts only."""
         record = self.handles.require(env_id)
@@ -344,6 +346,8 @@ class IngestService(Service):
                 pointers=pointers,
                 should_stop=should_stop,
                 extra=extra,
+                on_stage=on_stage,
+                on_embed_progress=on_embed_progress,
             )
             # Only a cycle that changed memory is an event: an idle cycle (unchanged files, stage
             # timings) would otherwise wake every poller and empty the recall cache every tick.

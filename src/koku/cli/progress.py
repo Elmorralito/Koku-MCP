@@ -6,7 +6,7 @@ The engine reports counts only. This module never prints a path.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from threading import Event
 from typing import TextIO
 
@@ -102,3 +102,94 @@ def _count(counts: Mapping[str, object], key: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         return 0
     return value
+
+
+class StageProgress:
+    """Counts-only stage notes and ``tqdm`` bars for CLI commands (never prints user text)."""
+
+    def __init__(
+        self,
+        out: TextIO | None,
+        *,
+        disable: bool | None = None,
+        mininterval: float = _MIN_INTERVAL,
+    ) -> None:
+        self._out = out
+        self._disable = disable
+        self._mininterval = mininterval
+
+    def note(self, text: str) -> None:
+        """Write one counts-only stage line to ``out`` (no-op when quiet)."""
+        if self._out is None:
+            return
+        self._out.write(f"{text}\n")
+        self._out.flush()
+
+    def bar(
+        self,
+        desc: str,
+        *,
+        unit: str = "item",
+    ) -> tuple[Callable[[int, int], None], Callable[[], None]]:
+        """Return ``(on_progress, finish)`` backed by a single ``tqdm`` bar."""
+        if self._out is None:
+            return (lambda _done, _total: None, lambda: None)
+        out = self._out
+        holder: list[tqdm[object]] = []
+
+        def tick(done: int, total: int) -> None:
+            if total <= 0:
+                return
+            if not holder:
+                holder.append(
+                    tqdm(
+                        total=total,
+                        initial=min(done, total),
+                        desc=desc,
+                        unit=unit,
+                        file=out,
+                        ascii=True,
+                        leave=True,
+                        dynamic_ncols=False,
+                        mininterval=self._mininterval,
+                        disable=self._disable,
+                    )
+                )
+                return
+            bar = holder[0]
+            bar.total = total
+            delta = min(done, total) - bar.n
+            if delta > 0:
+                bar.update(delta)
+
+        def finish() -> None:
+            if holder:
+                holder[0].close()
+                holder.clear()
+
+        return tick, finish
+
+    def memory_cycle_callbacks(
+        self,
+    ) -> tuple[Callable[[str], None], Callable[[int, int], None], Callable[[], None]]:
+        """Return ``(on_stage, on_embed_progress, finish)`` for ``memory_cycle()``."""
+        if self._out is None:
+            return (lambda _stage: None, lambda _done, _total: None, lambda: None)
+        on_embed, finish_embed = self.bar("embedding", unit="node")
+        labels = {
+            "ingest": "koku: ingesting agent sessions...",
+            "consolidate": "koku: consolidating episodes...",
+            "link": "koku: linking episodes...",
+            "pointers": "koku: extracting T0 pointers...",
+            "embed": "koku: embedding memory nodes...",
+            "decay": "koku: applying decay & retention...",
+        }
+
+        def on_stage(stage: str) -> None:
+            if stage != "embed":
+                finish_embed()
+            label = labels.get(stage)
+            if label:
+                self.note(label)
+
+        return on_stage, on_embed, finish_embed
