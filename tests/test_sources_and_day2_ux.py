@@ -14,6 +14,7 @@ from koku.cli import hook
 from koku.cli import main as cli_main
 from koku.cli.progress import StageProgress
 from koku.engine import vault
+from koku.engine.client import _mining_timeout
 from koku.engine.errors import EngineError
 from koku.engine.ipc import EngineServer
 from koku.engine.keys import MemoryKeyStore
@@ -326,3 +327,17 @@ def test_handles_duckdb_lock_conflict_raises_ctx_eng_001(
     with pytest.raises(EngineError) as exc_info:
         Engine(tmp_path / "data", MemoryKeyStore())
     assert exc_info.value.code == "CTX-ENG-001"
+
+
+def test_mining_timeout_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("KOKU_MINING_TIMEOUT", raising=False)
+    assert _mining_timeout() == 3600.0
+
+    monkeypatch.setenv("KOKU_MINING_TIMEOUT", "1800")
+    assert _mining_timeout() == 1800.0
+
+    monkeypatch.setenv("KOKU_MINING_TIMEOUT", "0")
+    assert _mining_timeout() == 0.0
+
+    monkeypatch.setenv("KOKU_MINING_TIMEOUT", "not-a-number")
+    assert _mining_timeout() == 3600.0

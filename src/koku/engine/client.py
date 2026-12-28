@@ -7,6 +7,7 @@ or the response. Failures raise :class:`EngineError` with a code only.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import time
 from collections.abc import Mapping, Sequence
@@ -320,7 +321,21 @@ class Client(Protocol):
 
 #: docs/v1/10 §2: query and record time out after 2 s. Mining, moves and key copies run longer.
 _TIMEOUT = 2.0
-_MINING_TIMEOUT = 600.0
+_MINING_TIMEOUT = 3600.0
+
+
+def _mining_timeout() -> float:
+    """Timeout in seconds for long-running mining/ingest IPC calls (``0`` disables timeout)."""
+    raw = os.environ.get("KOKU_MINING_TIMEOUT", "").strip()
+    if not raw:
+        return _MINING_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError:
+        return _MINING_TIMEOUT
+    return 0.0 if value <= 0 else value
+
+
 #: A lost connection is tried again. The engine may be restarting, or holding its lock for one file.
 _ATTEMPTS = 4
 _BACKOFF_S = (0.05, 0.15, 0.4)
@@ -361,7 +376,8 @@ _RETRY_AFTER_SEND = frozenset(
 class SocketClient:
     """Speaks newline-delimited JSON-RPC 2.0 to a Unix socket.
 
-    Calls time out after 2 seconds; mining, setup and key calls after 10 minutes.
+    Calls time out after 2 seconds; mining, setup and key calls after 1 hour by default
+    (overridable via ``KOKU_MINING_TIMEOUT``, ``0`` for no timeout).
     """
 
     def __init__(self, path: Path, *, timeout: float = _TIMEOUT) -> None:
@@ -394,19 +410,19 @@ class SocketClient:
         }
         if env_id is not None:
             params["env_id"] = env_id
-        return self._call("admin.setup", params, timeout=_MINING_TIMEOUT)
+        return self._call("admin.setup", params, timeout=_mining_timeout())
 
     def rotate_master(self) -> Mapping[str, object]:
         """Ask the engine to replace the master and the registry key."""
-        return self._call("admin.rotate_master", {}, timeout=_MINING_TIMEOUT)
+        return self._call("admin.rotate_master", {}, timeout=_mining_timeout())
 
     def rotate_key(self, env_id: str) -> Mapping[str, object]:
         """Ask the engine to copy one environment under a new data key."""
-        return self._call("admin.rotate_key", {"env_id": env_id}, timeout=_MINING_TIMEOUT)
+        return self._call("admin.rotate_key", {"env_id": env_id}, timeout=_mining_timeout())
 
     def issue_recovery_key(self, replace: bool = False) -> Mapping[str, object]:
         """Ask the engine for a recovery key. The result holds key material; do not log it."""
-        return self._call("admin.recovery_key", {"replace": replace}, timeout=_MINING_TIMEOUT)
+        return self._call("admin.recovery_key", {"replace": replace}, timeout=_mining_timeout())
 
     def status(self, env_id: str) -> Mapping[str, object]:
         """Counts for ``env_id``."""
@@ -511,7 +527,7 @@ class SocketClient:
     def mine_path(self, env_id: str, path: Path) -> int:
         """Ask the engine to mine one file."""
         result = self._call(
-            "admin.mine", {"env_id": env_id, "path": _absolute(path)}, timeout=_MINING_TIMEOUT
+            "admin.mine", {"env_id": env_id, "path": _absolute(path)}, timeout=_mining_timeout()
         )
         count = result.get("statements")
         if not isinstance(count, int):
@@ -530,7 +546,7 @@ class SocketClient:
             params["paths"] = [_absolute(Path(item)) for item in paths]
         if folders is not None:
             params["folders"] = list(folders)
-        return self._call("admin.sync", params, timeout=_MINING_TIMEOUT)
+        return self._call("admin.sync", params, timeout=_mining_timeout())
 
     def mine_progress(
         self, env_id: str, after: int = 0, timeout_s: float = 0.0
@@ -548,7 +564,7 @@ class SocketClient:
 
     def me_init(self) -> Mapping[str, object]:
         """Ask the engine to create the Me environment."""
-        return self._call("me.init", {}, timeout=_MINING_TIMEOUT)
+        return self._call("me.init", {}, timeout=_mining_timeout())
 
     def me_add(self, text: str) -> Mapping[str, object]:
         """Store a fact about the user. Personal data; do not log."""
@@ -564,11 +580,11 @@ class SocketClient:
 
     def me_wipe(self) -> Mapping[str, object]:
         """Delete the Me environment."""
-        return self._call("me.wipe", {}, timeout=_MINING_TIMEOUT)
+        return self._call("me.wipe", {}, timeout=_mining_timeout())
 
     def purge(self, env_id: str) -> Mapping[str, object]:
         """Ask the engine to delete one environment."""
-        return self._call("admin.purge", {"env_id": env_id}, timeout=_MINING_TIMEOUT)
+        return self._call("admin.purge", {"env_id": env_id}, timeout=_mining_timeout())
 
     def memory_recall(  # noqa: PLR0917
         self,
@@ -724,7 +740,7 @@ class SocketClient:
         return self._call(
             "admin.ingest",
             {"env_id": env_id, "source": source, "pointers": pointers},
-            timeout=_MINING_TIMEOUT,
+            timeout=_mining_timeout(),
         )
 
     def pointers_run(
@@ -734,7 +750,7 @@ class SocketClient:
         return self._call(
             "admin.pointers_run",
             {"env_id": env_id, "max_tokens": max_tokens, "remote": remote},
-            timeout=_MINING_TIMEOUT,
+            timeout=_mining_timeout(),
         )
 
     def memory_forget(self, env_id: str, node_id: str, reason: str = "") -> Mapping[str, object]:
@@ -744,7 +760,7 @@ class SocketClient:
     def memory_verify(self, env_id: str, limit: int = 200) -> Mapping[str, object]:
         """Re-check stored hashes. Counts only."""
         return self._call(
-            "admin.memory_verify", {"env_id": env_id, "limit": limit}, timeout=_MINING_TIMEOUT
+            "admin.memory_verify", {"env_id": env_id, "limit": limit}, timeout=_mining_timeout()
         )
 
     def policy_show(self) -> Mapping[str, object]:
@@ -801,7 +817,7 @@ class SocketClient:
         return self._call(
             "teach.apply",
             {"env_id": env_id, "draft": dict(draft), "actor": actor},
-            timeout=_MINING_TIMEOUT,
+            timeout=_mining_timeout(),
         )
 
     def teach_mine(self, env_id: str, text: str, sources: Sequence[str]) -> Mapping[str, object]:
@@ -809,7 +825,7 @@ class SocketClient:
         return self._call(
             "teach.mine",
             {"env_id": env_id, "text": text, "sources": list(sources)},
-            timeout=_MINING_TIMEOUT,
+            timeout=_mining_timeout(),
         )
 
     def teach_log(self, env_id: str, node_id: str = "", limit: int = 50) -> Mapping[str, object]:
@@ -895,7 +911,8 @@ class SocketClient:
     def _call(
         self, method: str, params: Mapping[str, object], *, timeout: float | None = None
     ) -> dict[str, object]:
-        timeout = self._timeout if timeout is None else timeout
+        effective = self._timeout if timeout is None else timeout
+        sock_timeout = None if effective <= 0 else effective
         body = dict(params)
         body["api_version"] = API_VERSION
         request: dict[str, object] = {
@@ -913,7 +930,7 @@ class SocketClient:
                     frame = {**request, "ipc_token": desc[1]}
                     payload = json.dumps(frame).encode("utf-8") + b"\n"
                     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-                        sock.settimeout(timeout)
+                        sock.settimeout(sock_timeout)
                         sock.connect(("127.0.0.1", desc[0]))
                         sock.sendall(payload)
                         sent = True
@@ -921,7 +938,7 @@ class SocketClient:
                 else:
                     payload = json.dumps(request).encode("utf-8") + b"\n"
                     with socket.socket(getattr(socket, "AF_UNIX"), socket.SOCK_STREAM) as sock:  # noqa: B009
-                        sock.settimeout(timeout)
+                        sock.settimeout(sock_timeout)
                         sock.connect(str(self._path))
                         sock.sendall(payload)
                         sent = True
