@@ -164,6 +164,8 @@ def cycle(
     pointers: bool = True,
     should_stop: Callable[[], bool] | None = None,
     extra: tuple[Path, ...] = (),
+    on_stage: Callable[[str], None] | None = None,
+    on_embed_progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, object]:
     """One pass of the memory pipeline. Counts only."""
     settings = settings or memory_settings(root)
@@ -182,6 +184,11 @@ def cycle(
         timings[stage] = round((now - clock) * 1000)
         clock = now
 
+    def mark(stage: str) -> None:
+        if on_stage is not None:
+            on_stage(stage)
+
+    mark("ingest")
     result["ingest"] = ingest(
         env,
         root,
@@ -193,6 +200,7 @@ def cycle(
         extra=extra,
     )
     lap("ingest")
+    mark("consolidate")
     result["consolidate"] = consolidation.consolidate(
         store, idle_gap=timedelta(minutes=settings.idle_gap_minutes), should_stop=should_stop
     )
@@ -201,9 +209,11 @@ def cycle(
         # An interactive request is waiting: links, pointers and vectors follow next tick.
         result["deferred"] = True
         return result
+    mark("link")
     result["link"] = link(store, root, should_stop=should_stop)
     lap("link")
     if pointers:
+        mark("pointers")
         report = run_pointers(
             store,
             redactor=redactor,
@@ -213,8 +223,12 @@ def cycle(
         )
         result["pointers"] = report.as_dict()
         lap("pointers")
-    result["embed"] = embed_missing(store, embedder, should_stop=should_stop)
+    mark("embed")
+    result["embed"] = embed_missing(
+        store, embedder, should_stop=should_stop, on_progress=on_embed_progress
+    )
     lap("embed")
+    mark("decay")
     result["decay"] = decay.apply(store)
     lap("decay")
     expired, sessions = decay.expire(store, settings.max_age_days, should_stop=should_stop)
