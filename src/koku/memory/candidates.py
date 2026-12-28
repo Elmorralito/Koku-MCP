@@ -405,18 +405,22 @@ def _repeated_doc_reread(store: MemoryStore) -> list[Candidate]:
         if isinstance(sources, list):
             covered.update(str(u) for u in sources)
     rows = store.env.execute(
-        "SELECT l.dst_id, count(DISTINCT e.session_id) AS n "
-        "FROM mem_links l JOIN mem_episodes e ON e.id = l.src_id "
-        "WHERE l.link_type = 'touched' GROUP BY l.dst_id HAVING count(DISTINCT e.session_id) >= 3 "
+        "SELECT l.dst_id, a.uri, count(DISTINCT e.session_id) AS n "
+        "FROM mem_links l "
+        "JOIN mem_episodes e ON e.id = l.src_id "
+        "LEFT JOIN assets a ON a.id = l.dst_id "
+        "WHERE l.link_type = 'touched' "
+        "GROUP BY l.dst_id, a.uri HAVING count(DISTINCT e.session_id) >= 3 "
         "ORDER BY n DESC, l.dst_id ASC"
     ).fetchall()
     out: list[Candidate] = []
-    for dst_id, count in rows:
+    for dst_id, uri, count in rows:
         ref = str(dst_id)
         if ref in covered:
             continue
+        display = str(uri) if uri else ref
         n = int(count)
-        node = {"slot": "A", "id": ref, "kind": "document", "text": ref, "n": n}
+        node = {"slot": "A", "id": ref, "kind": "document", "text": display, "n": n}
         out.append(
             Candidate(
                 "repeated_doc_reread",
@@ -424,7 +428,7 @@ def _repeated_doc_reread(store: MemoryStore) -> list[Candidate]:
                 0.8,
                 0.9,
                 reach=n,
-                words={ref.lower()},
+                words={display.lower(), ref.lower()},
                 token_roi_boost=1.5,
             )
         )

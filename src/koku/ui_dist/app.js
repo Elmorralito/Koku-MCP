@@ -534,10 +534,27 @@
     if (cands.length === 0) {
       candCard.appendChild(el("div", "muted", "No pending teaching questions for this selection."));
     }
+    const REASON_LABELS = {
+      repeated_doc_reread: "Frequently re-read file",
+      low_trust: "Needs confirmation",
+      low_trust_statement: "Agent statement to verify",
+      contradiction: "Possible contradiction",
+      recurring_correction: "Repeated correction",
+      near_duplicate: "Possible duplicate",
+      open_thread: "Open thread",
+      fading: "Older memory",
+      unanswered: "Unanswered question",
+      recurring_shorthand: "Recurring shorthand",
+      cross_agent_correction: "Cross-agent correction",
+    };
+
     for (const c of cands) {
       const item = el("div", "item");
       const meta = el("div", "row");
-      meta.appendChild(el("span", "tag", c.reason || c.kind || "candidate"));
+      const reasonKey = c.reason || c.kind || "candidate";
+      meta.appendChild(
+        el("span", "tag", REASON_LABELS[reasonKey] || String(reasonKey).replace(/_/g, " "))
+      );
       const nodeId = c.node_id || c.id || "";
       if (nodeId) meta.appendChild(el("span", "mono", nodeId));
       item.appendChild(meta);
@@ -548,14 +565,23 @@
         const allowed = Array.isArray(c.actions) && c.actions.length ? c.actions : ["confirm", "skip"];
 
         if (allowed.includes("create_card")) {
-          const cardRow = el("div", "row");
-          const sumInput = el("input", "");
-          sumInput.placeholder = "Write a concise summary for this Context Card (<= 2000 chars)";
-          const cardBtn = el("button", "primary", "Distill Context Card");
+          const helperText =
+            c.node_text && c.node_text !== nodeId
+              ? "Write 1–3 sentences summarizing what agents should know about this file so they don't keep re-reading it."
+              : "Write 1–3 sentences summarizing what agents should know about this document so they don't keep re-reading it (or skip if it isn't useful).";
+          item.appendChild(el("div", "helper", helperText));
+          const sumInput = document.createElement("textarea");
+          sumInput.rows = 3;
+          sumInput.placeholder =
+            "Example: Main architecture doc. Services talk over Unix socket IPC; DuckDB is single-writer.";
+          item.appendChild(sumInput);
+          const cardActions = el("div", "actions");
+          const cardBtn = el("button", "primary", "Save Context Card");
           cardBtn.addEventListener("click", async () => {
             const summary = sumInput.value.trim();
             if (!summary) {
-              showBanner("Enter a short summary to distill a Context Card.", "error");
+              showBanner("Enter a short summary before saving the Context Card.", "error");
+              sumInput.focus();
               return;
             }
             const slug = String(nodeId || "doc")
@@ -571,15 +597,31 @@
                 summary,
                 source_urns: nodeId ? [nodeId] : [],
               });
-              showBanner("Distilled Context Card (" + (res.card_id || "ok") + ")", "ok");
+              showBanner("Saved Context Card (" + (res.card_id || "ok") + ")", "ok");
               await render();
             } catch (err) {
-              showBanner("Distill failed: " + err.message, "error");
+              showBanner("Could not save Context Card: " + err.message, "error");
             }
           });
-          cardRow.appendChild(sumInput);
-          cardRow.appendChild(cardBtn);
-          item.appendChild(cardRow);
+          cardActions.appendChild(cardBtn);
+          if (allowed.includes("skip")) {
+            const skipBtn = el("button", "ghost", "Skip for now");
+            skipBtn.addEventListener("click", async () => {
+              const payload = { action: "skip" };
+              if (nodeId) payload.node_id = nodeId;
+              try {
+                await api("POST", "/api/env/" + encodeURIComponent(state.prjId) + "/teach/apply", payload);
+                showBanner("Skipped " + (nodeId || "question"), "ok");
+                await render();
+              } catch (err) {
+                showBanner("Skip failed: " + err.message, "error");
+              }
+            });
+            cardActions.appendChild(skipBtn);
+          }
+          item.appendChild(cardActions);
+          candCard.appendChild(item);
+          continue;
         }
 
         const textActions = ["correct", "add", "annotate", "define_shorthand"].filter((a) =>
