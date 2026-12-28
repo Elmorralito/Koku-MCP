@@ -451,6 +451,29 @@ def test_flight_deck_serves_registered_environments_memory_and_learn(tmp_path: P
         st, graph = _req("GET", f"/api/env/{env_id}/graph", headers=headers)
         assert st == 200
         assert "nodes" in graph
+
+        st, pref_graph = _req(
+            "GET", f"/api/env/{env_id}/graph?projection=kind&key=preference", headers=headers
+        )
+        assert st == 200
+        assert any(
+            isinstance(n, dict) and n.get("kind") == "preference"
+            for n in (pref_graph.get("nodes") or [])
+        )
+
+        st, card = _req(
+            "POST",
+            "/api/cards/distill",
+            {
+                "vault_id": env_id,
+                "card_id": "card-readme",
+                "summary": "Demo repo using DuckDB.",
+                "source_urns": ["README.md"],
+            },
+            headers=headers,
+        )
+        assert st == 200
+        assert card.get("card_id") == "card-readme"
     finally:
         srv.close()
         eng.close()

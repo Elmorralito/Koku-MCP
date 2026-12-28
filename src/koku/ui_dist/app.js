@@ -9,6 +9,8 @@
     environments: [],
     projects: [],
     graphMode: "combined",
+    envGraphProj: "overview",
+    envGraphKey: "",
     recallQuery: "",
     pointerKind: "",
     authError: false,
@@ -379,13 +381,62 @@
   async function renderGraph(root) {
     let nodes = [];
     let edges = [];
+    let totals = null;
     if (isEnvId(state.prjId)) {
-      const data = await api("GET", "/api/env/" + encodeURIComponent(state.prjId) + "/graph");
+      const presets = [
+        { label: "Overview", proj: "overview", key: "" },
+        { label: "Decisions", proj: "kind", key: "decision" },
+        { label: "Preferences", proj: "kind", key: "preference" },
+        { label: "Corrections", proj: "kind", key: "correction" },
+        { label: "Open Threads", proj: "kind", key: "open_thread" },
+        { label: "Statements", proj: "statements", key: "" },
+        { label: "Files", proj: "file", key: "" },
+        { label: "Sessions", proj: "source", key: "" },
+      ];
+      const bar = el("div", "row");
+      for (const p of presets) {
+        const active = state.envGraphProj === p.proj && state.envGraphKey === p.key;
+        const b = el("button", active ? "active" : "", p.label);
+        b.addEventListener("click", () => {
+          state.envGraphProj = p.proj;
+          state.envGraphKey = p.key;
+          render();
+        });
+        bar.appendChild(b);
+      }
+      root.appendChild(bar);
+
+      const url =
+        "/api/env/" +
+        encodeURIComponent(state.prjId) +
+        "/graph?projection=" +
+        encodeURIComponent(state.envGraphProj) +
+        "&key=" +
+        encodeURIComponent(state.envGraphKey) +
+        "&limit=150";
+      const data = await api("GET", url);
       nodes = data.nodes || [];
       edges = data.edges || [];
-      root.appendChild(
-        el("div", "muted", "Knowledge Graph: " + nodes.length + " nodes · " + edges.length + " edges")
-      );
+      totals = data.totals || null;
+      const summary =
+        "View: " +
+        state.envGraphProj +
+        (state.envGraphKey ? " / " + state.envGraphKey : "") +
+        " · " +
+        nodes.length +
+        " nodes · " +
+        edges.length +
+        " edges" +
+        (totals
+          ? " (totals: " +
+            (totals.statements || 0) +
+            " statements, " +
+            (totals.pointers_active || 0) +
+            " active pointers, " +
+            (totals.sessions || 0) +
+            " sessions)"
+          : "");
+      root.appendChild(el("div", "muted", summary));
     } else {
       const bar = el("div", "row");
       for (const mode of ["project_dag", "second_brain", "combined", "overrides"]) {
@@ -414,7 +465,7 @@
     if (nodes.length === 0) {
       ctx.fillStyle = "#93a1b5";
       ctx.font = "14px sans-serif";
-      ctx.fillText("No graph nodes yet for this selection.", 32, 48);
+      ctx.fillText("No graph nodes yet for this view.", 32, 48);
       return;
     }
     const pos = new Map();
@@ -438,12 +489,38 @@
     for (const n of nodes) {
       const p = pos.get(n.id);
       if (!p) continue;
-      ctx.fillStyle = n.kind === "step" ? "#4cc2ff" : "#3ad29f";
+      ctx.fillStyle =
+        n.group === "cluster" ? "#f5b951" : n.kind === "step" ? "#4cc2ff" : "#3ad29f";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, n.group === "cluster" ? 9 : 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#e7ecf3";
-      ctx.fillText(String(n.label || n.title || n.id).slice(0, 28), p.x + 9, p.y + 4);
+      ctx.fillText(String(n.label || n.title || n.id).slice(0, 32), p.x + 11, p.y + 4);
+    }
+
+    if (isEnvId(state.prjId)) {
+      const listCard = el("div", "card");
+      listCard.appendChild(el("h3", "", "Nodes & Clusters (" + nodes.length + ")"));
+      for (const n of nodes.slice(0, 80)) {
+        const item = el("div", "item");
+        const row = el("div", "row");
+        row.appendChild(el("span", "tag", n.kind || n.group || "node"));
+        if (n.id) row.appendChild(el("span", "mono", n.id));
+        if (n.expand && n.expand.projection) {
+          const drill = el("button", "primary", "Expand");
+          drill.addEventListener("click", () => {
+            state.envGraphProj = n.expand.projection;
+            state.envGraphKey = n.expand.key || "";
+            render();
+          });
+          row.appendChild(drill);
+        }
+        item.appendChild(row);
+        const bodyText = n.text || n.label || n.title || "";
+        if (bodyText) item.appendChild(el("div", "text-block", bodyText));
+        listCard.appendChild(item);
+      }
+      root.appendChild(listCard);
     }
   }
 
@@ -468,18 +545,112 @@
         el("div", "text-block", c.rendered_question || c.node_text || c.text || c.summary || "")
       );
       if (isEnvId(state.prjId) && (nodeId || c.query)) {
-        const actions = el("div", "row");
         const allowed = Array.isArray(c.actions) && c.actions.length ? c.actions : ["confirm", "skip"];
-        const quickActions = allowed.filter((a) =>
-          ["confirm", "skip", "deactivate", "keep_both"].includes(a)
+
+        if (allowed.includes("create_card")) {
+          const cardRow = el("div", "row");
+          const sumInput = el("input", "");
+          sumInput.placeholder = "Write a concise summary for this Context Card (<= 2000 chars)";
+          const cardBtn = el("button", "primary", "Distill Context Card");
+          cardBtn.addEventListener("click", async () => {
+            const summary = sumInput.value.trim();
+            if (!summary) {
+              showBanner("Enter a short summary to distill a Context Card.", "error");
+              return;
+            }
+            const slug = String(nodeId || "doc")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+              .slice(0, 40);
+            try {
+              const res = await api("POST", "/api/cards/distill", {
+                vault_id: state.prjId,
+                card_id: "card-" + (slug || "doc"),
+                card_kind: "doc_digest",
+                summary,
+                source_urns: nodeId ? [nodeId] : [],
+              });
+              showBanner("Distilled Context Card (" + (res.card_id || "ok") + ")", "ok");
+              await render();
+            } catch (err) {
+              showBanner("Distill failed: " + err.message, "error");
+            }
+          });
+          cardRow.appendChild(sumInput);
+          cardRow.appendChild(cardBtn);
+          item.appendChild(cardRow);
+        }
+
+        const textActions = ["correct", "add", "annotate", "define_shorthand"].filter((a) =>
+          allowed.includes(a)
         );
+        for (const textAction of textActions) {
+          const txtRow = el("div", "row");
+          const txtInput = el("input", "");
+          const placeholders = {
+            correct: "Enter corrected wording (<= 280 chars)",
+            add: "Enter the answer to store (<= 280 chars)",
+            annotate: "Add a short note (<= 280 chars)",
+            define_shorthand: "Define this shorthand (e.g. 'X means ...')",
+          };
+          const labels = {
+            correct: "Save Correction",
+            add: "Add Answer",
+            annotate: "Add Note",
+            define_shorthand: "Define Shorthand",
+          };
+          txtInput.placeholder = placeholders[textAction] || "Enter text";
+          const txtBtn = el("button", "primary", labels[textAction] || textAction);
+          txtBtn.addEventListener("click", async () => {
+            const text = txtInput.value.trim();
+            if (!text) return;
+            try {
+              if (textAction === "define_shorthand") {
+                await api("POST", "/api/learn", {
+                  vault_id: state.prjId,
+                  summary: (nodeId ? nodeId + ": " : "") + text,
+                  kind: "domain_fact",
+                });
+              } else {
+                const payload = { action: textAction, text, human_asserted: true };
+                if (nodeId) payload.node_id = nodeId;
+                if (c.query) payload.query = c.query;
+                if (textAction === "add") payload.kind = "domain_fact";
+                await api("POST", "/api/env/" + encodeURIComponent(state.prjId) + "/teach/apply", payload);
+              }
+              showBanner("Applied " + textAction, "ok");
+              await render();
+            } catch (err) {
+              showBanner("Action " + textAction + " failed: " + err.message, "error");
+            }
+          });
+          txtRow.appendChild(txtInput);
+          txtRow.appendChild(txtBtn);
+          item.appendChild(txtRow);
+        }
+
+        const actions = el("div", "row");
+        const quickMap = {
+          confirm: "confirm",
+          confirm_project: "confirm",
+          promote_global: "confirm",
+          deactivate: "deactivate",
+          keep_both: "keep_both",
+          merge: "merge",
+          skip: "skip",
+        };
+        const quickActions = allowed.filter((a) => Object.prototype.hasOwnProperty.call(quickMap, a));
         if (!quickActions.includes("skip")) quickActions.push("skip");
         for (const act of quickActions) {
-          const btn = el("button", act === "confirm" ? "primary" : "", act);
+          const btn = el("button", act === "confirm" || act === "confirm_project" ? "primary" : "", act.replace(/_/g, " "));
           btn.addEventListener("click", async () => {
-            const payload = { action: act };
+            const mapped = quickMap[act];
+            const payload = { action: mapped };
             if (nodeId) payload.node_id = nodeId;
-            if (c.other_id && act === "keep_both") payload.other_id = c.other_id;
+            if (c.other_id && (mapped === "keep_both" || mapped === "merge")) {
+              payload.other_id = c.other_id;
+            }
             if (c.query) payload.query = c.query;
             try {
               await api("POST", "/api/env/" + encodeURIComponent(state.prjId) + "/teach/apply", payload);
